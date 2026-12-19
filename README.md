@@ -88,6 +88,16 @@ File Explorer and context menus keep their native styling.
 - **Undo last change** reverts the apps that changed successfully. If it fails, retry before applying another theme.
 - **Restore originals** returns to your pre-Samarchy settings. Keep the `factory` folder and `.bak-samarchy` files.
 
+## Downloads
+
+![Total GitHub downloads](https://img.shields.io/github/downloads/SameerJain/samarchy/total)
+
+Download counts are snapshotted daily into
+[analytics/history.jsonl](analytics/history.jsonl) by a scheduled workflow.
+Run `python analytics/download_analytics.py --report` for the per-asset and
+per-release breakdown (excluding `.sha256` checksum downloads, which the
+updater fetches on every update).
+
 ### Upgrading from Omarchy Theme System 2.x
 
 Samarchy is the renamed successor of Omarchy Theme System for Windows.
