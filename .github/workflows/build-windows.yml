@@ -57,6 +57,15 @@ jobs:
           Compress-Archive $pkg "$pkg-win-x64.zip"
           (Get-FileHash "$pkg-win-x64.zip" -Algorithm SHA256).Hash.ToLower() + "  $pkg-win-x64.zip" | Set-Content "$pkg-win-x64.zip.sha256"
 
+          # Legacy-layout zip: 2.x updaters hardcode OmarchyThemeSystem-win-x64.zip
+          # and expect an OmarchyThemeSystem folder holding dist/OmarchyThemeSystem.exe.
+          # Publish it on every release so pre-rename installs can always update.
+          $legacy = 'OmarchyThemeSystem'
+          Copy-Item $pkg $legacy -Recurse
+          Move-Item "$legacy\dist\$pkg.exe" "$legacy\dist\$legacy.exe"
+          Compress-Archive $legacy "$legacy-win-x64.zip"
+          (Get-FileHash "$legacy-win-x64.zip" -Algorithm SHA256).Hash.ToLower() + "  $legacy-win-x64.zip" | Set-Content "$legacy-win-x64.zip.sha256"
+
           $env:SAMARCHY_RELEASE_ZIP = (Resolve-Path "$pkg-win-x64.zip").Path
           cargo +stable test --locked --release --manifest-path native/Cargo.toml packaged_release_installs_in_sandbox -- --ignored
 
@@ -80,7 +89,7 @@ jobs:
         run: |
           $notes = ((Get-Content CHANGELOG.md -Raw) -split '(?m)^## ')[1] -replace '^[^\n]*\n', ''
           $notes.Trim() | Set-Content release-notes.md -Encoding utf8NoBOM
-          $files = 'Samarchy-Setup.exe', 'Samarchy-Setup.exe.sha256', 'Samarchy-win-x64.zip', 'Samarchy-win-x64.zip.sha256'
+          $files = 'Samarchy-Setup.exe', 'Samarchy-Setup.exe.sha256', 'Samarchy-win-x64.zip', 'Samarchy-win-x64.zip.sha256', 'OmarchyThemeSystem-win-x64.zip', 'OmarchyThemeSystem-win-x64.zip.sha256'
           gh release create ${{ github.ref_name }} @files --notes-file release-notes.md || gh release upload ${{ github.ref_name }} @files --clobber
 
       # provenance attestation ties the files to this repo and workflow, so anyone can verify it came from here
@@ -91,4 +100,5 @@ jobs:
           subject-path: |
             Samarchy-Setup.exe
             Samarchy-win-x64.zip
+            OmarchyThemeSystem-win-x64.zip
 

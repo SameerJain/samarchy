@@ -91,9 +91,10 @@ File Explorer and context menus keep their native styling.
 ### Upgrading from Omarchy Theme System 2.x
 
 Samarchy is the renamed successor of Omarchy Theme System for Windows.
-Download `Samarchy-Setup.exe` from the latest release and run it — the old
-in-app updater still looks for the old zip name, so it cannot make this jump
-for you. Setup closes the old app, moves the install folder and your settings
+The old in-app updater keeps working (every release also ships the
+legacy-named zip it looks for), so **Update** on a 2.x install lands on
+Samarchy. Or run `Samarchy-Setup.exe` from the latest release for the full
+rename: Setup closes the old app, moves the install folder and your settings
 (favorites, history, picker choices) to the new names, and removes the old
 Start menu / uninstall entries. Backups named `.bak-omarchy` from 2.x are
 still honored by Restore. Three one-word config changes if you themed these
