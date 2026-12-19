@@ -8,7 +8,7 @@ use std::{
     process::Command,
 };
 
-const LOCAL: &str = "omarchy-local.palette-themes";
+const LOCAL: &str = "samarchy-local.palette-themes";
 const THEME: &str = r#""workbench.colorTheme""#;
 
 pub fn run(c: &Context, key: &str) -> Result<()> {
@@ -24,7 +24,11 @@ pub fn run(c: &Context, key: &str) -> Result<()> {
 
 fn original(path: &Path) -> Result<Option<String>> {
     let bak = crate::bak(path);
-    bak.try_exists()?.then(|| read(bak)).transpose()
+    if bak.try_exists()? {
+        return Ok(Some(read(bak)?));
+    }
+    let old = crate::old_bak(path);
+    old.try_exists()?.then(|| read(old)).transpose()
 }
 
 fn baseline(c: &Context) -> Result<Value> {
@@ -345,8 +349,8 @@ fn generate(dest: &Path, version: &str, themes: &[Value]) -> Result<()> {
         );
     }
     ensure!(!entries.is_empty(), "No local editor palettes");
-    let package = json!({"name":"palette-themes","publisher":"omarchy-local","version":version,
-        "displayName":"Omarchy Palettes","engines":{"vscode":"^1.70.0"},"categories":["Themes"],"contributes":{"themes":entries}});
+    let package = json!({"name":"palette-themes","publisher":"samarchy-local","version":version,
+        "displayName":"Samarchy Palettes","engines":{"vscode":"^1.70.0"},"categories":["Themes"],"contributes":{"themes":entries}});
     write(dest.join("package.json"), serde_json::to_vec(&package)?)
 }
 
@@ -369,9 +373,17 @@ fn jetbrains(c: &Context) -> Result<()> {
             continue;
         };
         let current = caps.get(1).unwrap();
-        let file = ide.path().join("colors/Omarchy.icls");
+        let file = ide.path().join("colors/Samarchy.icls");
         let old = file.try_exists()?.then(|| read(&file)).transpose()?;
         if old
+            .as_ref()
+            .is_some_and(|s| !s.starts_with("<!-- created by Samarchy for Windows -->"))
+        {
+            continue;
+        }
+        let legacy = ide.path().join("colors/Omarchy.icls");
+        let legacy_old = legacy.try_exists()?.then(|| read(&legacy)).transpose()?;
+        if legacy_old
             .as_ref()
             .is_some_and(|s| !s.starts_with("<!-- created by Omarchy for Windows -->"))
         {
@@ -411,15 +423,23 @@ fn jetbrains(c: &Context) -> Result<()> {
             if old != scheme {
                 write(&file, scheme.as_ref().unwrap())?;
             }
-            "Omarchy".to_string()
+            if legacy_old.is_some() {
+                fs::remove_file(&legacy)?;
+            }
+            "Samarchy".to_string()
         };
         if want != current.as_str() {
             let mut next = raw.clone();
             next.replace_range(current.range(), &want);
             write(path, next)?;
         }
-        if c.restore && old.is_some() && want != "Omarchy" {
-            fs::remove_file(file)?;
+        if c.restore && want != "Samarchy" && want != "Omarchy" {
+            if old.is_some() {
+                fs::remove_file(&file)?;
+            }
+            if legacy_old.is_some() {
+                fs::remove_file(&legacy)?;
+            }
         }
     }
     Ok(())
@@ -431,12 +451,12 @@ fn nvim(c: &Context) -> Result<()> {
         return Ok(());
     }
     let plugins = home.join("lua/plugins");
-    let lua = plugins.join("omarchy-theme.lua");
-    let vim = home.join("colors/omarchy.vim");
-    let header = "-- created by Omarchy for Windows\n";
+    let lua = plugins.join("samarchy-theme.lua");
+    let vim = home.join("colors/samarchy.vim");
+    let header = "-- created by Samarchy for Windows\n";
     let themes = c.root.join("themes");
     let owned = |text: &str| -> Result<bool> {
-        if text.starts_with(header) {
+        if text.starts_with(header) || text.starts_with("-- created by Omarchy for Windows\n") {
             return Ok(true);
         }
         // Older releases copied the upstream Lua spec verbatim.
@@ -451,6 +471,11 @@ fn nvim(c: &Context) -> Result<()> {
         Ok(false)
     };
     if c.restore || plugins.is_dir() {
+        // Pre-rebrand plugin file, removed once it is ours.
+        let old_lua = plugins.join("omarchy-theme.lua");
+        if old_lua.is_file() && owned(&read(&old_lua)?)? {
+            fs::remove_file(&old_lua)?;
+        }
         if !lua.is_file() || owned(&read(&lua)?)? {
             if c.restore {
                 if lua.is_file() {
@@ -474,15 +499,27 @@ fn nvim(c: &Context) -> Result<()> {
             return Ok(());
         }
     }
-    if vim.is_file() && !read(&vim)?.starts_with("\" created by Omarchy for Windows") {
+    let marked = |p: &Path| -> Result<bool> {
+        Ok(p.is_file()
+            && (read(p)?.starts_with("\" created by Samarchy for Windows")
+                || read(p)?.starts_with("\" created by Omarchy for Windows")))
+    };
+    let old_vim = home.join("colors/omarchy.vim");
+    if (vim.is_file() && !marked(&vim)?) || (old_vim.is_file() && !marked(&old_vim)?) {
         return Ok(());
     }
     if c.restore {
         if vim.is_file() {
-            fs::remove_file(vim)?;
+            fs::remove_file(&vim)?;
+        }
+        if old_vim.is_file() {
+            fs::remove_file(&old_vim)?;
         }
     } else {
-        write(vim, render(c, "nvim.colorscheme.vim")?)?;
+        write(&vim, render(c, "nvim.colorscheme.vim")?)?;
+        if old_vim.is_file() {
+            fs::remove_file(&old_vim)?;
+        }
     }
     Ok(())
 }
@@ -545,7 +582,10 @@ fn terminal(c: &Context) -> Result<()> {
         Value::Array(a) => a.clone(),
         _ => anyhow::bail!("Expected Terminal schemes array"),
     };
-    let ours = |v: &Value| v.as_str().is_some_and(|s| s.starts_with("Omarchy "));
+    let ours = |v: &Value| {
+        v.as_str()
+            .is_some_and(|s| s.starts_with("Samarchy ") || s.starts_with("Omarchy "))
+    };
     if c.restore && saved.is_none() {
         return Ok(());
     }
@@ -722,7 +762,7 @@ mod tests {
         let tmp = tempfile::tempdir()?;
         let c = sandbox(tmp.path())?;
         let dir = tmp.path();
-        let dest = dir.join("omarchy-local.palette-themes-1.0.0");
+        let dest = dir.join("samarchy-local.palette-themes-1.0.0");
         let themes = crate::palette::themes(&c.root)?;
         generate(&dest, "1.0.0", &themes)?;
         let pkg: Value = serde_json::from_str(&read(dest.join("package.json"))?)?;
@@ -746,8 +786,8 @@ mod tests {
         let mut c = sandbox(tmp.path())?;
         let ide = c.roaming.join("JetBrains/IDE");
         let xml = ide.join("options/colors.scheme.xml");
-        let scheme = ide.join("colors/Omarchy.icls");
-        let vim = c.local.join("nvim/colors/omarchy.vim");
+        let scheme = ide.join("colors/Samarchy.icls");
+        let vim = c.local.join("nvim/colors/samarchy.vim");
         let raw = r#"<application><global_color_scheme name="Mine" /></application>"#;
         write(&xml, raw)?;
         fs::create_dir_all(c.local.join("nvim"))?;
@@ -759,7 +799,7 @@ mod tests {
             c.restore = false;
             run(&c, "jetbrains")?;
             run(&c, "nvim")?;
-            assert_eq!(read(&xml)?.contains("Omarchy"), !user_owned);
+            assert_eq!(read(&xml)?.contains("Samarchy"), !user_owned);
             assert!(vim.is_file() && scheme.is_file());
             c.restore = true;
             run(&c, "jetbrains")?;

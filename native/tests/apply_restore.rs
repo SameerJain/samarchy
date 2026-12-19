@@ -146,7 +146,7 @@ fn snapshot(root: &Path) -> BTreeMap<String, Content> {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            if key.ends_with(".bak-omarchy") {
+            if key.ends_with(".bak-samarchy") {
                 continue;
             }
             let bytes = fs::read(&path).unwrap();
@@ -174,20 +174,20 @@ fn changed<'a>(
 fn run(root: &Path, history: bool, args: &[&str]) {
     let log = root.with_extension("log");
     let out = fs::File::create(&log).unwrap();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_omarchy-theme-system"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_samarchy"));
     cmd.args(["--apply", "-Apps", APPS])
         .args(args)
         .env("APPDATA", root.join("AppData"))
         .env("LOCALAPPDATA", root.join("LocalAppData"))
         .env("USERPROFILE", root.join("Home"))
-        .env("OMARCHY_BASELINE", root.join("baseline.json"))
+        .env("SAMARCHY_BASELINE", root.join("baseline.json"))
         // No extension installs, admin prompts or closing this PC's real apps.
-        .env("OMARCHY_TEST", "1")
-        .env_remove("OMARCHY_TEST_HISTORY")
+        .env("SAMARCHY_TEST", "1")
+        .env_remove("SAMARCHY_TEST_HISTORY")
         .stdout(out.try_clone().unwrap())
         .stderr(out);
     if history {
-        cmd.env("OMARCHY_TEST_HISTORY", "1");
+        cmd.env("SAMARCHY_TEST_HISTORY", "1");
     }
     let mut child = cmd.spawn().unwrap();
     let start = Instant::now();
@@ -208,7 +208,7 @@ fn run(root: &Path, history: bool, args: &[&str]) {
 
 #[test]
 fn exe_needs_no_visual_cpp_runtime() {
-    let exe = fs::read(env!("CARGO_BIN_EXE_omarchy-theme-system")).unwrap();
+    let exe = fs::read(env!("CARGO_BIN_EXE_samarchy")).unwrap();
     for dll in [
         b"VCRUNTIME140".as_slice(),
         b"vcruntime140",
@@ -224,7 +224,7 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     let root = &tmp.path().join("sandbox");
     let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
     let state = || -> Value {
-        serde_json::from_str(&read("LocalAppData/OmarchyThemeSystem/picker.json")).unwrap()
+        serde_json::from_str(&read("LocalAppData/Samarchy/picker.json")).unwrap()
     };
     let vault = root.join("Vault").to_string_lossy().replace('\\', "/");
     for (path, text) in FILES {
@@ -240,13 +240,13 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
         read("LocalAppData/Discord-PhoenixData/device_prefs.json"),
         r#"{"keep":true}"#
     );
-    assert!(read("AppData/Vencord/settings/settings.json").contains("omarchy.css"));
+    assert!(read("AppData/Vencord/settings/settings.json").contains("samarchy.css"));
     assert!(
-        root.join("AppData/qBittorrent/omarchy-theme/config.json")
+        root.join("AppData/qBittorrent/samarchy-theme/config.json")
             .is_file()
     );
     let ide = "AppData/JetBrains/IntelliJIdea2024";
-    let icls = format!("{ide}/colors/Omarchy.icls");
+    let icls = format!("{ide}/colors/Samarchy.icls");
     let nord = regex::Regex::new(
         r#"(?s)<option name="TEXT">\s*<value>.*?name="BACKGROUND" value="2e3440""#,
     )
@@ -254,15 +254,15 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     assert!(nord.is_match(&read(&icls)));
     assert!(
         read(&format!("{ide}/options/colors.scheme.xml"))
-            .contains(r#"global_color_scheme name="Omarchy""#)
+            .contains(r#"global_color_scheme name="Samarchy""#)
     );
-    let vim = read("LocalAppData/nvim/colors/omarchy.vim");
+    let vim = read("LocalAppData/nvim/colors/samarchy.vim");
     assert!(!vim.contains("{{") && vim.rfind("let g:colors_name") > vim.find("hi clear"));
     let flow: Value =
         serde_json::from_str(&read("AppData/FlowLauncher/Settings/Settings.json")).unwrap();
     assert_ne!(flow["Theme"], "custom");
     assert!(
-        root.join("Home/Documents/Rainmeter/Skins/Omarchy/Omarchy.ini")
+        root.join("Home/Documents/Rainmeter/Skins/Samarchy/Samarchy.ini")
             .is_file()
     );
     assert!(!read("Home/.glzr/zebar/omarchy/styles.css").contains("#123456"));

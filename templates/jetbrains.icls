@@ -1,5 +1,5 @@
-<!-- created by Omarchy for Windows -->
-<scheme name="Omarchy" version="142" parent_scheme="PARENT">
+<!-- created by Samarchy for Windows -->
+<scheme name="Samarchy" version="142" parent_scheme="PARENT">
   <colors>
     <option name="CARET_COLOR" value="{{ cursor }}" />
     <option name="CARET_ROW_COLOR" value="{{ mix background foreground 6% }}" />

@@ -49,12 +49,17 @@ fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
     if !ini.is_file() {
         return Ok(());
     }
-    let start = format!("/* >>> Omarchy Theme Picker Windows: {label} >>> */");
-    let end = format!("/* <<< Omarchy Theme Picker Windows: {label} <<< */");
+    let start = format!("/* >>> Samarchy Theme Picker Windows: {label} >>> */");
+    let end = format!("/* <<< Samarchy Theme Picker Windows: {label} <<< */");
+    // Pre-rebrand blocks used the Omarchy name; strip those too.
+    let old_start = format!("/* >>> Omarchy Theme Picker Windows: {label} >>> */");
+    let old_end = format!("/* <<< Omarchy Theme Picker Windows: {label} <<< */");
     let marker = Regex::new(&format!(
-        r"(?s){}.*?{}\r?\n?",
+        r"(?s)(?:{}|{}).*?(?:{}|{})\r?\n?",
         regex::escape(&start),
-        regex::escape(&end)
+        regex::escape(&old_start),
+        regex::escape(&end),
+        regex::escape(&old_end)
     ))?;
     let pref = Regex::new(
         r#"(?m)^[ \t]*user_pref\("toolkit\.legacyUserProfileCustomizations\.stylesheets",\s*[^;\r\n]+\);"#,
@@ -89,7 +94,12 @@ fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
         let original = read(&prefs)?;
         let mut updated = original.clone();
         if c.restore {
-            let saved = profile.join("prefs.js.bak-omarchy");
+            let saved = profile.join("prefs.js.bak-samarchy");
+            let saved = if saved.is_file() {
+                saved
+            } else {
+                profile.join("prefs.js.bak-omarchy")
+            };
             if saved.is_file() {
                 let old = read(saved)?;
                 if let Some(m) = pref.find(&old) {
@@ -109,7 +119,12 @@ fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
                     updated = old;
                 }
             }
-            let saved = profile.join("chrome/userChrome.css.bak-omarchy");
+            let saved = profile.join("chrome/userChrome.css.bak-samarchy");
+            let saved = if saved.is_file() {
+                saved
+            } else {
+                profile.join("chrome/userChrome.css.bak-omarchy")
+            };
             if current != next && saved.is_file() {
                 let old = read(saved)?;
                 if !old.ends_with('\n') && next == format!("{old}\r\n") {
@@ -120,20 +135,20 @@ fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
             backup(&css)?;
             backup(&prefs)?;
             let block = format!(
-                "{start}\n:root {{ --omarchy-bg: {}; --omarchy-bg-dark: {}; --omarchy-fg: {}; --omarchy-accent: {}; --omarchy-selection: {}; }}",
+                "{start}\n:root {{ --samarchy-bg: {}; --samarchy-bg-dark: {}; --samarchy-fg: {}; --samarchy-accent: {}; --samarchy-selection: {}; }}",
                 value(c, "background"),
                 value(c, "backgroundDark"),
                 value(c, "foregroundBright"),
                 value(c, "accent"),
                 value(c, "selectionBackground")
             );
-            let rules = r#"#navigator-toolbox, #zen-sidebar-top-buttons, #zen-tabs-wrapper, #sidebar-box, #sidebar-header, #sidebar-search-container { background: var(--omarchy-bg-dark) !important; color: var(--omarchy-fg) !important; }
-#nav-bar, #PersonalToolbar, #TabsToolbar { background: var(--omarchy-bg) !important; color: var(--omarchy-fg) !important; border-color: var(--omarchy-selection) !important; }
-.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected] { background: var(--omarchy-selection) !important; color: var(--omarchy-fg) !important; }
-.tabbrowser-tab[selected] .tab-label, .tabbrowser-tab[visuallyselected] .tab-label, #zen-sidebar-top-buttons toolbarbutton:hover { color: var(--omarchy-accent) !important; }
-#urlbar, #searchbar, .urlbar-input-container { background: var(--omarchy-bg-dark) !important; color: var(--omarchy-fg) !important; border-color: var(--omarchy-selection) !important; }
-#unifiedToolbar, #spacesToolbar, #folderPane, #threadPane, #messengerBody { background: var(--omarchy-bg-dark) !important; color: var(--omarchy-fg) !important; }
-#statuspanel-label { background: var(--omarchy-bg-dark) !important; color: var(--omarchy-fg) !important; border-color: var(--omarchy-accent) !important; }"#;
+            let rules = r#"#navigator-toolbox, #zen-sidebar-top-buttons, #zen-tabs-wrapper, #sidebar-box, #sidebar-header, #sidebar-search-container { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; }
+#nav-bar, #PersonalToolbar, #TabsToolbar { background: var(--samarchy-bg) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-selection) !important; }
+.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected] { background: var(--samarchy-selection) !important; color: var(--samarchy-fg) !important; }
+.tabbrowser-tab[selected] .tab-label, .tabbrowser-tab[visuallyselected] .tab-label, #zen-sidebar-top-buttons toolbarbutton:hover { color: var(--samarchy-accent) !important; }
+#urlbar, #searchbar, .urlbar-input-container { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-selection) !important; }
+#unifiedToolbar, #spacesToolbar, #folderPane, #threadPane, #messengerBody { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; }
+#statuspanel-label { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-accent) !important; }"#;
             append(
                 &mut next,
                 &format!("{block}\n{rules}\n{end}").replace('\n', "\r\n"),
@@ -161,9 +176,17 @@ fn desktop(c: &Context) -> Result<()> {
     for file in ["styles.css", "popup.css", "config.yaml"] {
         let config = file == "config.yaml";
         let path = dir
+            // The tiling bar installs as zebar/omarchy; that folder name is the dependency's.
             .join(if config { "glazewm" } else { "zebar/omarchy" })
             .join(file);
-        let saved = dir.join("omarchy-originals").join(file);
+        let saved = dir.join("samarchy-originals").join(file);
+        let saved = if saved.try_exists()?
+            || !dir.join("omarchy-originals").join(file).try_exists()?
+        {
+            saved
+        } else {
+            dir.join("omarchy-originals").join(file)
+        };
         if !path.is_file() || (c.restore && !saved.try_exists()?) {
             continue;
         }
@@ -373,7 +396,7 @@ fn invoke(exe: &Path, args: &[&str]) -> Result<String> {
 fn skin(c: &Context) -> Vec<u8> {
     let hex = |key| value(c, key).trim_start_matches('#');
     let ini = format!(
-        "; created by Omarchy for Windows - {}: clock + date + accent bar
+        "; created by Samarchy for Windows - {}: clock + date + accent bar
 [Rainmeter]
 Update=1000
 AccurateText=1
@@ -449,7 +472,7 @@ fn rainmeter(c: &Context) -> Result<()> {
         Some(dir) => dir,
         None => crate::documents(c)?.join("Rainmeter/Skins"),
     };
-    let path = skins.join("Omarchy/Omarchy.ini");
+    let path = skins.join("Samarchy/Samarchy.ini");
     let exe = program_files().join("Rainmeter/Rainmeter.exe");
     let exe = if c.test || exe.is_file() {
         exe
@@ -460,9 +483,15 @@ fn rainmeter(c: &Context) -> Result<()> {
     };
     if c.restore {
         if !c.test && running(&exe)? {
-            invoke(&exe, &["!DeactivateConfig", "Omarchy"])?;
+            invoke(&exe, &["!DeactivateConfig", "Samarchy"])?;
+            // Pre-rebrand skin folder; best effort.
+            let _ = invoke(&exe, &["!DeactivateConfig", "Omarchy"]);
         }
         return Ok(());
+    }
+    if !c.test && skins.join("Omarchy/Omarchy.ini").is_file() {
+        // Stop the pre-rebrand skin so two clocks do not show at once.
+        let _ = invoke(&exe, &["!DeactivateConfig", "Omarchy"]);
     }
     let ini = skin(c);
     let changed = !path.try_exists()? || fs::read(&path)? != ini;
@@ -481,15 +510,15 @@ fn rainmeter(c: &Context) -> Result<()> {
         invoke(&exe, &["!RefreshApp"])?;
         sleep(Duration::from_millis(500));
     }
-    invoke(&exe, &["!ActivateConfig", "Omarchy", "Omarchy.ini"])?;
+    invoke(&exe, &["!ActivateConfig", "Samarchy", "Samarchy.ini"])?;
     if changed {
-        invoke(&exe, &["!Refresh", "Omarchy"])?;
+        invoke(&exe, &["!Refresh", "Samarchy"])?;
     }
     Ok(())
 }
 
 fn scheme(c: &Context) -> String {
-    let mut text = String::from("[omarchy]\r\n");
+    let mut text = String::from("[samarchy]\r\n");
     for (name, key) in [
         ("text", "foregroundBright"),
         ("subtext", "muted"),
@@ -523,8 +552,13 @@ fn spotify(c: &Context) -> Result<()> {
     let output = invoke(&exe, &["path", "userdata"])?;
     let base = Path::new(output.lines().next().unwrap_or_default());
     ensure!(base.is_absolute(), "Invalid Spicetify userdata directory");
-    let dir = base.join("Themes/Omarchy");
+    let dir = base.join("Themes/Samarchy");
     let previous = dir.join("previous.txt");
+    // The pre-rebrand theme kept the user's old setting in Themes/Omarchy.
+    let legacy_previous = base.join("Themes/Omarchy/previous.txt");
+    if !previous.try_exists()? && legacy_previous.try_exists()? {
+        write(&previous, fs::read(&legacy_previous)?)?;
+    }
     if c.restore {
         if !previous.try_exists()? {
             return Ok(());
@@ -556,7 +590,7 @@ fn spotify(c: &Context) -> Result<()> {
         }
         if !css.try_exists()? {
             write(css, "")?;
-        } else if same && theme == "Omarchy" && color == "omarchy" {
+        } else if same && theme == "Samarchy" && color == "samarchy" {
             return Ok(());
         }
         invoke(
@@ -564,9 +598,9 @@ fn spotify(c: &Context) -> Result<()> {
             &[
                 "config",
                 "current_theme",
-                "Omarchy",
+                "Samarchy",
                 "color_scheme",
-                "omarchy",
+                "samarchy",
             ],
         )?;
     }
@@ -820,7 +854,7 @@ pub fn browser_setup(args: &[String]) -> Result<bool> {
         return Ok(false);
     }
     ensure!(
-        args.len() == 3 && env::var_os("OMARCHY_TEST").is_none(),
+        args.len() == 3 && env::var_os("SAMARCHY_TEST").is_none(),
         "Invalid browser setup"
     );
     let (_, path, _) = BROWSERS
@@ -964,7 +998,7 @@ mod tests {
             run(&c, key)?;
             assert_eq!(first, read(&css)?);
             assert_eq!(first.matches("/* >>>").count(), 1);
-            assert!(first.contains("--omarchy-accent: #0102fe"));
+            assert!(first.contains("--samarchy-accent: #0102fe"));
             assert_eq!(read(&prefs)?, ENABLE);
             assert!(read(&second)?.contains(ENABLE));
             write(&css, format!("{first}/* later */"))?;
@@ -1116,7 +1150,7 @@ mod tests {
         let tmp = tempfile::tempdir()?;
         let c = fixture(tmp.path());
         run(&c, "rainmeter")?;
-        let bytes = fs::read(c.home.join("Documents/Rainmeter/Skins/Omarchy/Omarchy.ini"))?;
+        let bytes = fs::read(c.home.join("Documents/Rainmeter/Skins/Samarchy/Samarchy.ini"))?;
         assert_eq!(&bytes[..2], &[255, 254]);
         let ini = String::from_utf16(
             &bytes[2..]

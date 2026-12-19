@@ -1,16 +1,65 @@
-# Omarchy Theme System for Windows
+# Samarchy
 
-Match your Windows desktop, terminal, editor and other apps with one theme.
+**One theme for your whole Windows desktop.** Pick a theme once, and Samarchy
+applies its palette everywhere at the same time: Windows colors and wallpaper,
+your terminal, editor, browsers, and the other apps you use every day.
+
 Choose from **88 themes and 180 wallpapers**, or import a theme from GitHub.
 
-**[Download the Windows x64 installer](https://github.com/SameerJain/omarchy-theme-system-windows/releases/latest/download/OmarchyThemeSystem-Setup.exe)** · [Release notes](https://github.com/SameerJain/omarchy-theme-system-windows/releases/latest)
+![Samarchy picker: theme list, palette preview, and wallpaper](screenshots/picker.png)
+
+**[Download the Windows x64 installer](https://github.com/SameerJain/samarchy/releases/latest/download/Samarchy-Setup.exe)** · [Release notes](https://github.com/SameerJain/samarchy/releases/latest)
 
 Open the installer to launch the picker. No admin rights required. The installer
 is unsigned, so Windows may show a SmartScreen warning.
 
+## What is Samarchy?
+
+On Linux, [Omarchy](https://omarchy.org) made one-click whole-desktop theming
+famous: choose a theme and your shell, terminal, editor, and wallpaper all
+match — no manual config editing, no patching system files. Windows has no
+equivalent, and a lot of us are on Windows. Samarchy brings that idea here.
+
+It is a small, portable Windows app (one Rust executable, no installer
+services, no background patcher) that does three things:
+
+1. **Bundles themes** in Omarchy's folder format — a `colors.toml` palette,
+   wallpapers, and optional per-app files — plus Windows-only extras like
+   generated folder icons. The 29 themes that track upstream Omarchy sit in
+   the **Samarchy** collection; 59 fan-made themes from the community sit in
+   **Community**. Each theme folder credits its original author.
+2. **Generates the right file for each app** from that one palette: a Windows
+   Terminal scheme, a VS Code/Cursor theme, a Starship palette, Discord CSS,
+   a Spotify color scheme via Spicetify, browser policies, and so on — about
+   30 supported apps in total. Nothing is guessed per app; every output comes
+   from the same semantic colors, so the whole desktop actually matches.
+3. **Keeps you safe.** Before the first change on a PC, Samarchy saves your
+   current settings (`factory/baseline.json` plus a `.bak-samarchy` copy next
+   to every file it edits). **Undo last change** reverts the last apply, and
+   **Restore originals** puts your pre-Samarchy setup back. Apps that keep
+   their settings in memory (Flow Launcher, Obsidian, Discord) are stopped
+   before writing and restarted after — never force-written while open.
+
+The goal is boring reliability: preview a theme, click **Apply theme**, and
+your desktop changes coherently. If something looks wrong, App status names
+the app that failed and what to do about it.
+
+## How it works
+
+- **Picker** — search or scroll the themes. Preview the wallpaper, the
+  Terminal scheme, and the VS Code colors before you commit. Star favorites,
+  shuffle a random favorite, and let the tray app rotate themes daily.
+- **Tray app** — sits in the notification area with quick theme switching,
+  **Random theme**, **Start with Windows**, and a **Themes** menu split by
+  collection.
+- **Apply** — writes only the files for the apps you ticked. Apps that were
+  skipped because they aren't installed are listed, not silently ignored.
+- **Update** — checks GitHub releases, verifies the SHA-256 checksum, and
+  installs over your current copy while preserving themes you edited.
+
 ## Apply a theme
 
-1. Open Omarchy from Start or press **Ctrl+Alt+O**.
+1. Open Samarchy from Start, the tray icon, or press **Ctrl+Alt+O**.
 2. Search for a theme and preview its wallpaper, Terminal and VS Code colors.
 3. Select the apps to change and click **Apply theme**. Check **App status** for failures or restart instructions.
 
@@ -20,7 +69,7 @@ or use the tray menu to switch themes daily. **History** recalls the last 20 cha
 ## Import from GitHub
 
 Open **Install theme**, paste a trusted GitHub repository or theme folder URL,
-then click **Install**. Find it under **Non-Omarchy**. Use **Manage** to update or remove it.
+then click **Install**. Find it under **Community**. Use **Manage** to update or remove it.
 
 Themes can install editor extensions and run Lua code in Neovim. Check the source first.
 
@@ -31,10 +80,35 @@ Cursor, Chrome, Firefox, Obsidian and Spotify. Some apps need a restart.
 Chrome may show “Managed by your organization” while its color policy is active.
 File Explorer and context menus keep their native styling.
 
-[All supported apps and limitations](https://github.com/SameerJain/omarchy-theme-system-windows/blob/main/docs/reference.md#what-gets-themed) · [Themes, build instructions and CLI](https://github.com/SameerJain/omarchy-theme-system-windows/blob/main/docs/reference.md)
+[All supported apps and limitations](docs/reference.md#what-gets-themed) · [Themes, build instructions and CLI](docs/reference.md)
 
 ## Update or undo
 
 - **Update** checks the download’s SHA-256. Restart the tray app afterward. Back up edited themes before upgrading from 2.0.
 - **Undo last change** reverts the apps that changed successfully. If it fails, retry before applying another theme.
-- **Restore originals** returns to your pre-Omarchy settings. Keep the `factory` folder and `.bak-omarchy` files.
+- **Restore originals** returns to your pre-Samarchy settings. Keep the `factory` folder and `.bak-samarchy` files.
+
+### Upgrading from Omarchy Theme System 2.x
+
+Samarchy is the renamed successor of Omarchy Theme System for Windows.
+Download `Samarchy-Setup.exe` from the latest release and run it — the old
+in-app updater still looks for the old zip name, so it cannot make this jump
+for you. Setup closes the old app, moves the install folder and your settings
+(favorites, history, picker choices) to the new names, and removes the old
+Start menu / uninstall entries. Backups named `.bak-omarchy` from 2.x are
+still honored by Restore. Three one-word config changes if you themed these
+by hand before: WezTerm `config.color_scheme = 'Samarchy'`, Neovim
+`:colorscheme samarchy`, and Alacritty imports `samarchy.toml` (the old
+`omarchy.toml` import is removed for you).
+
+## Credits
+
+Bundled themes come from upstream Omarchy ([omacom/omarchy](https://github.com/omacom/omarchy))
+and from the fan-made theme authors listed in `awesome-omarchy`; every theme
+folder's `windows.json` credits its source. The optional tiling desktop
+(GlazeWM + Zebar bar) comes from [partham20/omarchy-windows](https://github.com/partham20/omarchy-windows).
+
+## Build from source
+
+See [docs/reference.md](docs/reference.md) for build instructions, the
+command-line interface, and per-app details.

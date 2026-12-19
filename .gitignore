@@ -5,6 +5,7 @@ app/bin/
 app/obj/
 native/target/
 *.bak-omarchy
+*.bak-samarchy
 *.bak-claude
 
 # Per-user state captured by the local machine

@@ -38,6 +38,7 @@ fn source(url: &str) -> Result<Source> {
         .unwrap_or(repo)
         .to_ascii_lowercase();
     let name = slug
+        .trim_start_matches("samarchy-")
         .trim_start_matches("omarchy-")
         .trim_end_matches("-theme")
         .trim_end_matches(".theme");
@@ -139,7 +140,7 @@ fn stage(dir: &Path, src: &Source) -> Result<PathBuf> {
     }
     write(
         dest.join("windows.json"),
-        json!({"section":"non-omarchy", "managed":true, "source":src.url}).to_string(),
+        json!({"section":"community", "managed":true, "source":src.url}).to_string(),
     )?;
     palette::load(&dest)?;
     Ok(dest)
@@ -228,11 +229,11 @@ mod tests {
 
     #[test]
     fn github_paths_are_scoped_to_one_repo() -> Result<()> {
-        let src = source(" https://github.com/O/Omarchy-Moon-theme.git/?tab=readme#install ")?;
+        let src = source(" https://github.com/O/Samarchy-Moon-theme.git/?tab=readme#install ")?;
         assert_eq!(src.name, "moon");
         assert_eq!(
             src.archive,
-            "https://github.com/O/Omarchy-Moon-theme/archive/HEAD.zip"
+            "https://github.com/O/Samarchy-Moon-theme/archive/HEAD.zip"
         );
         assert!(!src.url.contains('?'));
         for bad in [
@@ -243,7 +244,7 @@ mod tests {
             "https://github.com/a/b/tree/main/%2e%2e",
             "https://github.com/a/b/issues",
             "https://github.com/a/...git/tree/main/ok",
-            "https://github.com/a/omarchy-NUL-theme",
+            "https://github.com/a/samarchy-NUL-theme",
         ] {
             assert!(source(bad).is_err(), "{bad}");
         }
@@ -262,7 +263,7 @@ mod tests {
         let folder = repo.join("set/Moon");
         write(
             folder.join("windows.json"),
-            r#"{"managed":false,"section":"omarchy","name":"fake"}"#,
+            r#"{"managed":false,"section":"samarchy","name":"fake"}"#,
         )?;
         write(folder.join("backgrounds/test.exe"), "bad")?;
         write(folder.join("backgrounds/wall.jpg"), "image")?;
@@ -275,7 +276,7 @@ mod tests {
         assert!(staged.join("backgrounds/wall.jpg").exists());
         assert!(!staged.join("backgrounds/test.exe").exists());
         let t = palette::load(&staged)?;
-        assert_eq!(t["section"], "non-omarchy");
+        assert_eq!(t["section"], "community");
         assert_eq!(t["name"], "moon");
         fs::create_dir(root.join("themes"))?;
         fs::rename(staged, root.join("themes/moon"))?;

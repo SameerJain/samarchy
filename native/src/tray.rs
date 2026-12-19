@@ -26,11 +26,17 @@ use windows_sys::{
 };
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
-const NAME: &str = "Omarchy Theme System for Windows";
-const ID: &str = "OmarchyThemeSystem";
+const NAME: &str = "Samarchy";
+const ID: &str = "Samarchy";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OmarchyThemeSystem";
-const CLASS: *const u16 = w!("OmarchyThemeSystemTray");
+const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Samarchy";
+const CLASS: *const u16 = w!("SamarchyTray");
+// Pre-rebrand registration, cleaned up once by the new app.
+const OLD_ID: &str = "OmarchyThemeSystem";
+const OLD_UNINSTALL: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OmarchyThemeSystem";
+const OLD_CLASS: *const u16 = w!("OmarchyThemeSystemTray");
+const OLD_NAME: &str = "Omarchy Theme System for Windows";
 const CALLBACK: u32 = WM_APP + 1;
 const UPDATE: u32 = WM_APP + 2;
 static NEW_VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -58,11 +64,19 @@ fn allow_missing(result: io::Result<()>) -> io::Result<()> {
 
 /// The folder this app was last started from, unless it is a source checkout.
 pub fn installed() -> Option<PathBuf> {
-    let key = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(UNINSTALL)
-        .ok()?;
-    let root = PathBuf::from(key.get_value::<OsString, _>("InstallLocation").ok()?);
-    (root.join("VERSION").is_file() && !root.join(".git").exists()).then_some(root)
+    for subkey in [UNINSTALL, OLD_UNINSTALL] {
+        let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(subkey) else {
+            continue;
+        };
+        let Ok(root) = key.get_value::<OsString, _>("InstallLocation") else {
+            continue;
+        };
+        let root = PathBuf::from(root);
+        if root.join("VERSION").is_file() && !root.join(".git").exists() {
+            return Some(root);
+        }
+    }
+    None
 }
 
 /// Closes a running tray app and picker, then waits for the tray app to exit.
@@ -70,29 +84,38 @@ pub fn close() -> Result<()> {
     unsafe {
         for hwnd in [
             FindWindowW(CLASS, null()),
+            FindWindowW(OLD_CLASS, null()),
             FindWindowW(null(), wide(NAME).as_ptr()),
+            FindWindowW(null(), wide(OLD_NAME).as_ptr()),
         ] {
             if !hwnd.is_null() {
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
             }
         }
         for _ in 0..100 {
-            let mutex = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, CLASS);
-            if mutex.is_null() {
+            let mut busy = false;
+            for class in [CLASS, OLD_CLASS] {
+                let mutex = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, class);
+                if !mutex.is_null() {
+                    busy = true;
+                    CloseHandle(mutex);
+                }
+            }
+            if !busy {
                 return Ok(());
             }
-            CloseHandle(mutex);
             thread::sleep(std::time::Duration::from_millis(100));
         }
     }
-    anyhow::bail!("Omarchy is still busy. Exit it from the tray and run the installer again")
+    anyhow::bail!("Samarchy is still busy. Exit it from the tray and run the installer again")
 }
 
 pub fn startup(on: bool) -> Result<()> {
-    if env::var_os("OMARCHY_TEST").is_some() {
+    if env::var_os("SAMARCHY_TEST").is_some() {
         return Ok(());
     }
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN)?;
+    allow_missing(key.delete_value(OLD_ID))?;
     if on {
         key.set_value(ID, &command_line(&env::current_exe()?, "--startup"))?;
     } else {
@@ -102,7 +125,7 @@ pub fn startup(on: bool) -> Result<()> {
 }
 
 fn shortcut_path() -> Result<PathBuf> {
-    Ok(crate::known_folder(CSIDL_PROGRAMS)?.join("Omarchy Theme System.lnk"))
+    Ok(crate::known_folder(CSIDL_PROGRAMS)?.join("Samarchy.lnk"))
 }
 
 // windows-sys exposes the ShellLink class but not its COM interface methods.
@@ -183,12 +206,20 @@ fn register(root: &Path) -> Result<()> {
     key.set_value("UninstallString", &command_line(&exe, "--uninstall"))?;
     key.set_value("NoModify", &1u32)?;
     key.set_value("NoRepair", &1u32)?;
-    shortcut(&exe)
+    shortcut(&exe)?;
+    // One-time cleanup of the pre-rebrand registration.
+    let _ = allow_missing(
+        RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(OLD_UNINSTALL),
+    );
+    let _ = allow_missing(fs::remove_file(
+        crate::known_folder(CSIDL_PROGRAMS)?.join("Omarchy Theme System.lnk"),
+    ));
+    Ok(())
 }
 
 fn uninstall(root: &Path) -> Result<()> {
     let prompt = w!(
-        "Remove Omarchy Theme System from the Start menu, startup and Apps & features?\n\nYour current look stays. To put back your original look first, use Restore originals in the picker."
+        "Remove Samarchy from the Start menu, startup and Apps & features?\n\nYour current look stays. To put back your original look first, use Restore originals in the picker."
     );
     unsafe {
         if MessageBoxW(null_mut(), prompt, wide(NAME).as_ptr(), MB_OKCANCEL) != IDOK {
@@ -201,7 +232,11 @@ fn uninstall(root: &Path) -> Result<()> {
     }
     startup(false)?;
     allow_missing(fs::remove_file(shortcut_path()?))?;
+    allow_missing(fs::remove_file(
+        crate::known_folder(CSIDL_PROGRAMS)?.join("Omarchy Theme System.lnk"),
+    ))?;
     allow_missing(RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(UNINSTALL))?;
+    allow_missing(RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(OLD_UNINSTALL))?;
     let done = format!("Done. You can now delete the folder:\n{}", root.display());
     unsafe {
         MessageBoxW(null_mut(), wide(done).as_ptr(), wide(NAME).as_ptr(), MB_OK);
@@ -367,10 +402,10 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     let m = Menu(unsafe { CreatePopupMenu() });
     item(m.0, 1, "Open picker", 0)?;
     item(m.0, 2, "Random theme", 0)?;
-    for (other, label) in [(false, "Omarchy"), (true, "Non-Omarchy")] {
+    for (other, label) in [(false, "Samarchy"), (true, "Community")] {
         let mut sub: HMENU = null_mut();
         for (i, t) in themes.iter().enumerate() {
-            if (t["section"] == "non-omarchy") != other {
+            if (t["section"] == "community") != other {
                 continue;
             }
             let Some(name) = t["name"].as_str() else {
@@ -459,7 +494,7 @@ fn fill(buf: &mut [u16], text: &str) {
 fn notify(hwnd: HWND, text: &str) {
     let mut data = icon_data(hwnd);
     data.uFlags = NIF_INFO;
-    fill(&mut data.szInfoTitle, "Omarchy");
+    fill(&mut data.szInfoTitle, "Samarchy");
     fill(&mut data.szInfo, text);
     unsafe {
         Shell_NotifyIconW(NIM_MODIFY, &data);
@@ -514,7 +549,7 @@ fn run_tray(root: &Path, login: bool) -> Result<()> {
         if icon.hIcon.is_null() {
             icon.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
         }
-        fill(&mut icon.szTip, "Omarchy Theme System");
+        fill(&mut icon.szTip, "Samarchy");
         let taskbar = RegisterWindowMessageW(w!("TaskbarCreated"));
         let result = thread::scope(|scope| -> Result<()> {
             ensure!(
@@ -590,7 +625,7 @@ fn run_tray(root: &Path, login: bool) -> Result<()> {
 }
 
 pub fn start(root: &Path) -> Result<()> {
-    if env::var_os("OMARCHY_TEST").is_some() {
+    if env::var_os("SAMARCHY_TEST").is_some() {
         return Ok(());
     }
     if env::args_os().skip(1).any(|a| a == "--uninstall") {
@@ -605,7 +640,7 @@ pub fn start(root: &Path) -> Result<()> {
         if login { Ok(()) } else { picker() }
     } else {
         if let Err(e) = register(root) {
-            eprintln!("Omarchy registration failed: {e:#}");
+            eprintln!("Samarchy registration failed: {e:#}");
         }
         run_tray(root, login)
     };
@@ -648,14 +683,14 @@ mod tests {
 
     #[test]
     fn registry_commands_quote_only_the_executable() {
-        let exe = Path::new(r"C:\My Apps\Omarchy.exe");
+        let exe = Path::new(r"C:\My Apps\Samarchy.exe");
         assert_eq!(
             command_line(exe, "--startup"),
-            r#""C:\My Apps\Omarchy.exe" --startup"#
+            r#""C:\My Apps\Samarchy.exe" --startup"#
         );
         assert_eq!(
             command_line(exe, "--uninstall"),
-            r#""C:\My Apps\Omarchy.exe" --uninstall"#
+            r#""C:\My Apps\Samarchy.exe" --uninstall"#
         );
     }
 }

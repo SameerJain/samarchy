@@ -31,7 +31,7 @@ pub fn load() -> Result<Value> {
 }
 
 pub fn save(p: &Value) -> Result<()> {
-    if env::var_os("OMARCHY_TEST").is_some() && env::var_os("OMARCHY_TEST_HISTORY").is_none() {
+    if env::var_os("SAMARCHY_TEST").is_some() && env::var_os("SAMARCHY_TEST_HISTORY").is_none() {
         return Ok(());
     }
     write(data_dir().join("picker.json"), p.to_string())

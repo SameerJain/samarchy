@@ -1,6 +1,6 @@
 [package]
-name = "omarchy-theme-system"
-version = "2.1.4"
+name = "samarchy"
+version = "3.0.0"
 edition = "2024"
 
 [dependencies]

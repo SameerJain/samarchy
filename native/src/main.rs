@@ -32,7 +32,13 @@ pub struct Context {
     pub wallpaper: String,
 }
 fn data_dir() -> PathBuf {
-    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("OmarchyThemeSystem")
+    let dir = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("Samarchy");
+    // One-time move from the pre-rebrand folder, so picker choices carry over.
+    let old = dir.with_file_name("OmarchyThemeSystem");
+    if !dir.exists() && old.is_dir() {
+        let _ = fs::rename(&old, &dir);
+    }
+    dir
 }
 // Asks Windows, because OneDrive and users move Documents and Pictures.
 fn known_folder(csidl: u32) -> Result<PathBuf> {
@@ -88,13 +94,26 @@ fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> Result<()> {
 }
 fn bak(p: &Path) -> PathBuf {
     let mut b = p.as_os_str().to_owned();
+    b.push(".bak-samarchy");
+    b.into()
+}
+fn old_bak(p: &Path) -> PathBuf {
+    let mut b = p.as_os_str().to_owned();
     b.push(".bak-omarchy");
     b.into()
 }
 fn backup(path: impl AsRef<Path>) -> Result<()> {
     let p = path.as_ref();
     let b = bak(p);
-    if p.try_exists()? && !b.try_exists()? {
+    if b.try_exists()? {
+        return Ok(());
+    }
+    // A pre-rebrand backup holds the true original; rename it instead of
+    // backing up the already-themed file.
+    let old = old_bak(p);
+    if old.try_exists()? {
+        fs::rename(&old, &b)?;
+    } else if p.try_exists()? {
         write(b, fs::read(p)?)?
     }
     Ok(())
@@ -102,9 +121,15 @@ fn backup(path: impl AsRef<Path>) -> Result<()> {
 fn restore(path: impl AsRef<Path>) -> Result<bool> {
     let p = path.as_ref();
     let b = bak(p);
-    if !b.try_exists()? {
-        return Ok(false);
-    }
+    let b = if b.try_exists()? {
+        b
+    } else {
+        let old = old_bak(p);
+        if !old.try_exists()? {
+            return Ok(false);
+        }
+        old
+    };
     write(p, fs::read(b)?)?;
     Ok(true)
 }
@@ -236,7 +261,7 @@ fn context(
         roaming: env::var("APPDATA")?.into(),
         t,
         restore,
-        test: env::var_os("OMARCHY_TEST").is_some(),
+        test: env::var_os("SAMARCHY_TEST").is_some(),
         preinstall,
         wallpaper: wallpaper.into(),
     })
@@ -346,6 +371,24 @@ mod tests {
         assert!(prefs(path).is_err());
         Ok(())
     }
+    #[test]
+    fn legacy_backup_is_renamed_and_restored() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        write(&path, "themed")?;
+        write(old_bak(&path), "original")?;
+        backup(&path)?;
+        assert!(!old_bak(&path).exists());
+        assert_eq!(read(bak(&path))?, "original");
+        assert!(restore(&path)?);
+        assert_eq!(read(&path)?, "original");
+        // A lone legacy backup also restores when no new-name backup exists.
+        fs::remove_file(bak(&path))?;
+        write(old_bak(&path), "legacy")?;
+        assert!(restore(&path)?);
+        assert_eq!(read(&path)?, "legacy");
+        Ok(())
+    }
     // The sandbox skips registry apps, so check them against a private HKEY_CURRENT_USER.
     #[test]
     fn registry_apps_restore_every_value() -> Result<()> {
@@ -378,7 +421,7 @@ mod tests {
                 let _ = self.0.delete_subkey_all(&self.1);
             }
         }
-        let name = format!(r"Software\OmarchyTest-{}", std::process::id());
+        let name = format!(r"Software\SamarchyTest-{}", std::process::id());
         let real = RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("")?;
         let fake = real.create_subkey(&name)?.0;
         let sandbox = Sandbox(real, name);

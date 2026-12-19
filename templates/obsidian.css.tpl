@@ -1,4 +1,4 @@
-/* Omarchy Theme for Obsidian */
+/* Samarchy Theme for Obsidian */
 
 .theme-dark, .theme-light {
   /* Core colors */

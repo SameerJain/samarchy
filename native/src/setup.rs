@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-const FOLDER: &str = "OmarchyThemeSystem";
+const FOLDER: &str = "Samarchy";
 
 // The release zip has no comment, so its end record is the last 22 bytes.
 fn bundled(exe: &Path) -> Result<bool> {
@@ -42,8 +42,8 @@ fn install(exe: &Path, root: &Path) -> Result<()> {
 }
 
 fn run(exe: &Path) -> Result<PathBuf> {
-    let test = env::var_os("OMARCHY_TEST").is_some();
-    let root = match tray::installed() {
+    let test = env::var_os("SAMARCHY_TEST").is_some();
+    let mut root = match tray::installed() {
         Some(root) if !test => root,
         _ => PathBuf::from(env::var("LOCALAPPDATA")?)
             .join("Programs")
@@ -51,6 +51,15 @@ fn run(exe: &Path) -> Result<PathBuf> {
     };
     if !test {
         tray::close()?;
+        // Move a pre-rebrand install folder to the new name, when it is the
+        // default Programs folder. If the move fails, install in place.
+        if root.file_name().is_some_and(|n| n == "OmarchyThemeSystem") {
+            if let Some(target) = root.parent().map(|p| p.join(FOLDER)) {
+                if !target.exists() && fs::rename(&root, &target).is_ok() {
+                    root = target;
+                }
+            }
+        }
     }
     install(exe, &root)?;
     Ok(root)
@@ -82,16 +91,16 @@ impl eframe::App for Setup {
         egui::CentralPanel::default()
             .frame(picker::frame())
             .show(ui, |ui| {
-                ui.heading("Omarchy Theme System");
+                ui.heading("Samarchy");
                 ui.add_space(8.);
                 if self.error.is_empty() {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Installing. Omarchy opens when it's done.");
+                        ui.label("Installing. Samarchy opens when it's done.");
                     });
                     ui.ctx().request_repaint_after(Duration::from_millis(100));
                 } else {
-                    ui.label("Could not install Omarchy.");
+                    ui.label("Could not install Samarchy.");
                     egui::ScrollArea::vertical()
                         .max_height(70.)
                         .show(ui, |ui| ui.label(&self.error));
@@ -121,7 +130,7 @@ pub fn start(quiet: bool) -> Result<bool> {
         ..Default::default()
     };
     eframe::run_native(
-        "Install Omarchy Theme System",
+        "Install Samarchy",
         options,
         Box::new(move |cc| {
             picker::style(&cc.egui_ctx);
@@ -158,7 +167,7 @@ mod tests {
             .open(&exe)?
             .write_all(z.finish()?.get_ref())?;
         assert!(bundled(&exe)?);
-        let root = tmp.path().join("Programs/Omarchy");
+        let root = tmp.path().join("Programs/Samarchy");
         fs::create_dir_all(&root)?;
         install(&exe, &root)?;
         assert_eq!(read(root.join(updates::EXE))?, updates::EXE);

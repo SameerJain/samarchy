@@ -66,7 +66,7 @@ fn visible(t: &Value, q: &str, fan: bool, stars: bool, favs: &Value) -> bool {
         && if stars {
             favs[t["name"].as_str().unwrap()] == true
         } else {
-            !q.is_empty() || (t["section"] == "non-omarchy") == fan
+            !q.is_empty() || (t["section"] == "community") == fan
         }
 }
 struct Picker {
@@ -101,7 +101,7 @@ struct Picker {
 impl Picker {
     fn select(&mut self, i: usize) {
         self.idx = i;
-        self.fan = self.list[i]["section"] == "non-omarchy";
+        self.fan = self.list[i]["section"] == "community";
         self.wall = 0;
         self.custom.clear();
         let dir = self
@@ -319,7 +319,7 @@ impl eframe::App for Picker {
             && self.preview_due.is_none()
             && ui.ctx().cumulative_frame_nr() > 3
         {
-            if let Some(path) = env::var_os("OMARCHY_SCREENSHOT") {
+            if let Some(path) = env::var_os("SAMARCHY_SCREENSHOT") {
                 self.smoke = false;
                 let ctx = ui.ctx().clone();
                 ui.ctx().request_screenshot(move |image| {
@@ -415,8 +415,8 @@ impl eframe::App for Picker {
                         }
 
                         ui.horizontal(|ui| {
-                            for (fan, label) in [(false, "Omarchy"), (true, "Non-Omarchy")] {
-                                let n = self.list.iter().filter(|t| (t["section"] == "non-omarchy") == fan).count();
+                            for (fan, label) in [(false, "Samarchy"), (true, "Community")] {
+                                let n = self.list.iter().filter(|t| (t["section"] == "community") == fan).count();
                                 if ui.selectable_label(!self.stars && self.fan == fan, format!("{label} {n}")).clicked() {
                                     self.fan = fan;
                                     self.stars = false;
@@ -437,7 +437,7 @@ impl eframe::App for Picker {
                             .filter(|(_, t)| visible(t, &q, self.fan, self.stars, &self.favorites))
                             .map(|(i, _)| i)
                             .collect();
-                        ids.sort_by_key(|i| self.list[*i]["section"] == "non-omarchy");
+                        ids.sort_by_key(|i| self.list[*i]["section"] == "community");
                         if !ids.contains(&self.idx) {
                             next = ids.first().copied()
                         }
@@ -456,9 +456,9 @@ impl eframe::App for Picker {
                             let mut last = None;
                             for i in ids {
                                 let t = &self.list[i];
-                                let fan = t["section"] == "non-omarchy";
+                                let fan = t["section"] == "community";
                                 if !q.is_empty() && last != Some(fan) {
-                                    ui.strong(if fan { "Non-Omarchy" } else { "Omarchy" });
+                                    ui.strong(if fan { "Community" } else { "Samarchy" });
                                     last = Some(fan)
                                 }
                                 ui.horizontal(|ui| {
@@ -662,7 +662,7 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
         unsafe {
             let hwnd = FindWindowW(
                 std::ptr::null(),
-                windows_sys::core::w!("Omarchy Theme System for Windows"),
+                windows_sys::core::w!("Samarchy"),
             );
             if !hwnd.is_null() {
                 ShowWindow(hwnd, SW_RESTORE);
@@ -695,7 +695,7 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
         favorites: prefs(data_dir().join("favorites.json"))?,
         stars: false,
         panel: if smoke {
-            match env::var("OMARCHY_PANEL").as_deref() {
+            match env::var("SAMARCHY_PANEL").as_deref() {
                 Ok("health") => Some(Panel::Health),
                 Ok("manage") => Some(Panel::Manage),
                 Ok("history") => Some(Panel::History),
@@ -734,7 +734,7 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon()?)
-            .with_inner_size(if smoke && env::var_os("OMARCHY_SMALL").is_some() {
+            .with_inner_size(if smoke && env::var_os("SAMARCHY_SMALL").is_some() {
                 [820., 560.]
             } else {
                 [1020., 740.]
@@ -743,7 +743,7 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "Omarchy Theme System for Windows",
+        "Samarchy",
         options,
         Box::new(move |cc| {
             style(&cc.egui_ctx);

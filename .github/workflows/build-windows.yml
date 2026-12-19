@@ -28,21 +28,21 @@ jobs:
           cargo +stable test --locked --release --manifest-path native/Cargo.toml
           cargo +stable build --locked --release --manifest-path native/Cargo.toml
           New-Item dist -ItemType Directory
-          Copy-Item native/target/release/omarchy-theme-system.exe dist/OmarchyThemeSystem.exe
-          $p = Start-Process dist/OmarchyThemeSystem.exe -ArgumentList '--smoke' -WindowStyle Hidden -PassThru
+          Copy-Item native/target/release/samarchy.exe dist/Samarchy.exe
+          $p = Start-Process dist/Samarchy.exe -ArgumentList '--smoke' -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(60000) -or $p.ExitCode -ne 0) { throw 'Native picker smoke test failed' }
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: omarchy-theme-system-windows
+          name: samarchy
           path: dist/
 
       - name: Package release zip
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          $pkg = 'OmarchyThemeSystem'
+          $pkg = 'Samarchy'
           if ("v" + (Get-Content VERSION -Raw).Trim() -ne '${{ github.ref_name }}') { throw 'Release tag does not match VERSION' }
           git archive --format=tar --prefix="$pkg/" HEAD picker themes templates icons LICENSE README.md CHANGELOG.md VERSION | tar -xf -
           Copy-Item dist "$pkg\dist" -Recurse
@@ -57,14 +57,14 @@ jobs:
           Compress-Archive $pkg "$pkg-win-x64.zip"
           (Get-FileHash "$pkg-win-x64.zip" -Algorithm SHA256).Hash.ToLower() + "  $pkg-win-x64.zip" | Set-Content "$pkg-win-x64.zip.sha256"
 
-          $env:OMARCHY_RELEASE_ZIP = (Resolve-Path "$pkg-win-x64.zip").Path
+          $env:SAMARCHY_RELEASE_ZIP = (Resolve-Path "$pkg-win-x64.zip").Path
           cargo +stable test --locked --release --manifest-path native/Cargo.toml packaged_release_installs_in_sandbox -- --ignored
 
           # The installer is the app with the release zip appended.
           $setup = "$pkg-Setup.exe"
           cmd /c copy /b "$pkg\dist\$pkg.exe"+"$pkg-win-x64.zip" $setup
           (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower() + "  $setup" | Set-Content "$setup.sha256"
-          $env:OMARCHY_TEST = '1'
+          $env:SAMARCHY_TEST = '1'
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'install-test'
           foreach ($run in 'fresh', 'again') {
             $p = Start-Process "./$setup" -ArgumentList '--quiet' -Wait -PassThru
@@ -80,7 +80,7 @@ jobs:
         run: |
           $notes = ((Get-Content CHANGELOG.md -Raw) -split '(?m)^## ')[1] -replace '^[^\n]*\n', ''
           $notes.Trim() | Set-Content release-notes.md -Encoding utf8NoBOM
-          $files = 'OmarchyThemeSystem-Setup.exe', 'OmarchyThemeSystem-Setup.exe.sha256', 'OmarchyThemeSystem-win-x64.zip', 'OmarchyThemeSystem-win-x64.zip.sha256'
+          $files = 'Samarchy-Setup.exe', 'Samarchy-Setup.exe.sha256', 'Samarchy-win-x64.zip', 'Samarchy-win-x64.zip.sha256'
           gh release create ${{ github.ref_name }} @files --notes-file release-notes.md || gh release upload ${{ github.ref_name }} @files --clobber
 
       # provenance attestation ties the files to this repo and workflow, so anyone can verify it came from here
@@ -89,6 +89,6 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            OmarchyThemeSystem-Setup.exe
-            OmarchyThemeSystem-win-x64.zip
+            Samarchy-Setup.exe
+            Samarchy-win-x64.zip
 

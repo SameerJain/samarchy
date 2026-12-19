@@ -60,7 +60,7 @@ pub fn available() -> Result<Option<String>> {
     let tmp = tempfile::tempdir()?;
     let api = tmp.path().join("release.json");
     download(
-        "https://api.github.com/repos/SameerJain/omarchy-theme-system-windows/releases/latest",
+        "https://api.github.com/repos/SameerJain/samarchy/releases/latest",
         &api,
     )?;
     let release = prefs(api)?;
@@ -77,7 +77,7 @@ pub fn update(root: &Path) -> Result<String> {
     );
     let tmp = tempfile::tempdir_in(root)?;
     let url = format!(
-        "https://github.com/SameerJain/omarchy-theme-system-windows/releases/download/{tag}/OmarchyThemeSystem-win-x64.zip"
+        "https://github.com/SameerJain/samarchy/releases/download/{tag}/Samarchy-win-x64.zip"
     );
     let zip = tmp.path().join("release.zip");
     let checksum = tmp.path().join("sha256");
@@ -87,15 +87,15 @@ pub fn update(root: &Path) -> Result<String> {
     let _lock = apply_lock()?;
     ensure!(
         version(&read(root.join("VERSION"))?)? == version(env!("CARGO_PKG_VERSION"))?,
-        "Restart Omarchy before updating again"
+        "Restart Samarchy before updating again"
     );
     install_release(root, &stage)?;
     Ok(format!(
-        "Updated to {tag}. Exit the tray app and reopen Omarchy."
+        "Updated to {tag}. Exit the tray app and reopen Samarchy."
     ))
 }
 
-pub const EXE: &str = "dist/OmarchyThemeSystem.exe";
+pub const EXE: &str = "dist/Samarchy.exe";
 const MANIFEST: &str = "themes/bundled.json";
 
 fn sha256(path: &Path) -> Result<String> {
@@ -112,7 +112,7 @@ fn verify(tmp: &Path, tag: &str) -> Result<PathBuf> {
         "Checksum mismatch"
     );
     unpack(&zip, &tmp.join("extracted"))?;
-    let stage = tmp.join("extracted/OmarchyThemeSystem");
+    let stage = tmp.join("extracted/Samarchy");
     ensure!(
         version(&read(stage.join("VERSION"))?)? == version(tag)?
             && stage.join(EXE).is_file()
@@ -314,7 +314,7 @@ mod tests {
             "VERSION",
         ]) {
             z.start_file(
-                format!("OmarchyThemeSystem/{path}"),
+                format!("Samarchy/{path}"),
                 zip::write::SimpleFileOptions::default(),
             )?;
             match path {
@@ -372,7 +372,7 @@ mod tests {
         fs::remove_file(root.join(EXE))?;
         let repair = tmp.path().join("repair");
         unpack(&zip, &repair)?;
-        install_release(&root, &repair.join("OmarchyThemeSystem"))?;
+        install_release(&root, &repair.join("Samarchy"))?;
         assert_eq!(read(root.join(EXE))?, "new");
         assert_eq!(read(previous(&root))?, "old");
         Ok(())
@@ -381,7 +381,7 @@ mod tests {
     #[test]
     #[ignore = "requires the packaged Windows release"]
     fn packaged_release_installs_in_sandbox() -> Result<()> {
-        let zip = PathBuf::from(env::var_os("OMARCHY_RELEASE_ZIP").context("Missing release ZIP")?);
+        let zip = PathBuf::from(env::var_os("SAMARCHY_RELEASE_ZIP").context("Missing release ZIP")?);
         let tmp = tempfile::tempdir()?;
         fs::copy(&zip, tmp.path().join("release.zip"))?;
         fs::copy(zip.with_extension("zip.sha256"), tmp.path().join("sha256"))?;

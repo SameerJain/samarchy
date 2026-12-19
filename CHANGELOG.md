@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.0
+
+Samarchy is the new name. Omarchy Theme System for Windows is now **Samarchy** — same app, same themes, new name everywhere: picker, tray, installer (`Samarchy-Setup.exe`), install folder, and generated theme names (Terminal schemes, editor palettes, Discord/Spotify themes).
+
+**Upgrading from 2.x:** download `Samarchy-Setup.exe` and run it. The 2.x updater cannot make this jump (it looks for the old zip name). Setup closes the old app, moves your install and settings to the new names, and cleans up the old Start menu and uninstall entries. `.bak-omarchy` backups from 2.x still restore. If you hand-edited configs, change WezTerm to `config.color_scheme = 'Samarchy'`, Neovim to `:colorscheme samarchy`, and Alacritty to import `samarchy.toml`.
+
+- Theme collections are renamed: **Samarchy** (29 upstream Omarchy themes) and **Community** (59 fan-made themes, plus anything you install by URL).
+- Generated files renamed throughout: `Samarchy Nord` Terminal schemes, `samarchy-<theme>` Obsidian/OpenCode/lazygit themes, `Samarchy.icls`, the Samarchy Rainmeter skin and Spicetify theme, and `.bak-samarchy` backups. Restore still recognizes and removes the old `Omarchy` names.
+
 ## 2.1.4
 
 - Paste a GitHub link as soon as you open **Install theme**. The Install button stays disabled until you enter a link.

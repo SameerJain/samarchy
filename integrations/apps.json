@@ -124,7 +124,7 @@
   {
     "key": "wezterm",
     "label": "WezTerm",
-    "note": "Set config.color_scheme = 'Omarchy' once",
+    "note": "Set config.color_scheme = 'Samarchy' once",
     "paths": [
       "USERPROFILE\\.config\\wezterm",
       "USERPROFILE\\.wezterm.lua"
@@ -143,7 +143,7 @@
   {
     "key": "nvim",
     "label": "Neovim",
-    "note": "LazyVim or vanilla Neovim (:colorscheme omarchy)",
+    "note": "LazyVim or vanilla Neovim (:colorscheme samarchy)",
     "paths": [
       "LOCALAPPDATA\\nvim"
     ]
@@ -157,7 +157,7 @@
     "key": "opencode",
     "label": "OpenCode",
     "restart": true,
-    "note": "Custom Omarchy theme per palette; updates live on next launch",
+    "note": "Custom Samarchy theme per palette; updates live on next launch",
     "command": "opencode"
   },
   {

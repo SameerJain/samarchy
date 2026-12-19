@@ -1,11 +1,11 @@
-" created by Omarchy for Windows (vanilla Neovim colorscheme, set :colorscheme omarchy)
+" created by Samarchy for Windows (vanilla Neovim colorscheme, set :colorscheme samarchy)
 if exists('g:colors_name') | unlet g:colors_name | endif
 set background={{ theme_type }}
 set termguicolors
 
 hi clear
 if exists('syntax_on') | syntax reset | endif
-let g:colors_name = 'omarchy'
+let g:colors_name = 'samarchy'
 
 hi Normal        guifg={{ foreground }} guibg={{ background }} ctermfg=15 ctermbg=0
 hi NormalNC      guifg={{ foreground }} guibg={{ background }}

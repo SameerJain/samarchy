@@ -189,7 +189,7 @@ const COLOR_KEYS: [(&str, &str, &[&str]); 3] = [
 ];
 
 fn baseline(c: &Context) -> Result<Value> {
-    let path = std::env::var_os("OMARCHY_BASELINE")
+    let path = std::env::var_os("SAMARCHY_BASELINE")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| c.root.join("factory/baseline.json"));

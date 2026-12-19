@@ -39,10 +39,15 @@ fn settings(path: &Path) -> Result<Value> {
 }
 
 fn original(path: &Path) -> Result<Option<Value>> {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".bak-omarchy");
-    let path = Path::new(&name);
-    path.try_exists()?.then(|| settings(path)).transpose()
+    for suffix in [".bak-samarchy", ".bak-omarchy"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        let path = Path::new(&name);
+        if let Some(v) = path.try_exists()?.then(|| settings(path)).transpose()? {
+            return Ok(Some(v));
+        }
+    }
+    Ok(None)
 }
 
 fn reset(obj: &mut Value, key: &str, old: &Value) {
@@ -145,6 +150,7 @@ fn switch_list(
     v: &mut Value,
     field: &str,
     prefix: &str,
+    old_prefix: &str,
     suffix: &str,
     add: Option<&str>,
     old: &Value,
@@ -158,7 +164,9 @@ fn switch_list(
     items.retain(|item| {
         !item.as_str().is_some_and(|name| {
             let name = name.to_ascii_lowercase();
-            name.starts_with(prefix) && name.ends_with(suffix)
+            (name.starts_with(prefix)
+                || (!old_prefix.is_empty() && name.starts_with(old_prefix)))
+                && name.ends_with(suffix)
         })
     });
     let removed = n != items.len();
@@ -196,12 +204,23 @@ fn obsidian(c: &Context) -> Result<()> {
             !name.is_empty() && !name.contains(['/', '\\', ':']),
             "Invalid theme name"
         );
-        let id = format!("omarchy-{name}");
+        let id = format!("samarchy-{name}");
         let css = render(c, "obsidian.css.tpl")?;
         for dir in &dirs {
             let file = dir.join("snippets").join(format!("{id}.css"));
             if !file.try_exists()? || read(&file)? != css {
                 write(file, &css)?;
+            }
+            // Prune pre-rebrand snippets.
+            for entry in fs::read_dir(dir.join("snippets"))? {
+                let entry = entry?;
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("omarchy-")
+                {
+                    fs::remove_file(entry.path())?;
+                }
             }
         }
         snippet = Some(id);
@@ -225,6 +244,7 @@ fn obsidian(c: &Context) -> Result<()> {
             let removed = switch_list(
                 v,
                 "enabledCssSnippets",
+                "samarchy-",
                 "omarchy-",
                 "",
                 snippet.as_deref(),
@@ -480,7 +500,7 @@ fn qbittorrent(c: &Context) -> Result<()> {
     if !ini.is_file() {
         return Ok(());
     }
-    let theme = dir.join("omarchy-theme");
+    let theme = dir.join("samarchy-theme");
     let config = theme.join("config.json");
     let sheet = theme.join("stylesheet.qss");
     let closed = || -> Result<()> {
@@ -492,14 +512,19 @@ fn qbittorrent(c: &Context) -> Result<()> {
     };
     if c.restore {
         closed()?;
-        if restore(&ini)? && theme.is_dir() {
-            for file in [config, sheet] {
-                if file.try_exists()? {
-                    fs::remove_file(file)?;
+        if restore(&ini)? {
+            // Remove our theme folder, and the pre-rebrand one.
+            for folder in [theme.clone(), dir.join("omarchy-theme")] {
+                if folder.is_dir() {
+                    for file in [folder.join("config.json"), folder.join("stylesheet.qss")] {
+                        if file.try_exists()? {
+                            fs::remove_file(file)?;
+                        }
+                    }
+                    if fs::read_dir(&folder)?.next().is_none() {
+                        fs::remove_dir(folder)?;
+                    }
                 }
-            }
-            if fs::read_dir(&theme)?.next().is_none() {
-                fs::remove_dir(theme)?;
             }
         }
         return Ok(());
@@ -558,7 +583,7 @@ fn qbittorrent(c: &Context) -> Result<()> {
     write(
         sheet,
         format!(
-            "/* created by Omarchy for Windows: {} */\r\nQWidget {{ background-color: {}; color: {}; selection-background-color: {}; selection-color: {}; }}\r\n",
+            "/* created by Samarchy for Windows: {} */\r\nQWidget {{ background-color: {}; color: {}; selection-background-color: {}; selection-color: {}; }}\r\n",
             get("displayName"),
             get("background"),
             get("foreground"),
@@ -572,6 +597,17 @@ fn qbittorrent(c: &Context) -> Result<()> {
         closed()?;
         backup(&ini)?;
         write(ini, next)?;
+    }
+    let legacy = dir.join("omarchy-theme");
+    if legacy.is_dir() {
+        for file in [legacy.join("config.json"), legacy.join("stylesheet.qss")] {
+            if file.try_exists()? {
+                fs::remove_file(file)?;
+            }
+        }
+        if fs::read_dir(&legacy)?.next().is_none() {
+            fs::remove_dir(legacy)?;
+        }
     }
     Ok(())
 }
@@ -611,13 +647,13 @@ fn discord_css(t: &Value) -> Result<String> {
     };
     let mut css = format!(
         r#"/**
- * @name Omarchy
- * @author Omarchy Theme System for Windows
- * @description {} colors from the Omarchy theme picker
+ * @name Samarchy
+ * @author Samarchy
+ * @description {} colors from the Samarchy theme picker
  * @version 1.0.0
  */
 :root {{ --theme-h: {} !important; --theme-s: {}% !important; --theme-l: {}% !important; }}
-:root, .theme-dark, .theme-light {{ --omarchy-bg: {bg}; --omarchy-bg-dark: {}; --omarchy-fg: {}; --omarchy-muted: {}; --omarchy-accent: {}; --omarchy-selection: {};
+:root, .theme-dark, .theme-light {{ --samarchy-bg: {bg}; --samarchy-bg-dark: {}; --samarchy-fg: {}; --samarchy-muted: {}; --samarchy-accent: {}; --samarchy-selection: {};
 "#,
         get("displayName").replace("*/", ""),
         decimal(hue),
@@ -629,19 +665,19 @@ fn discord_css(t: &Value) -> Result<String> {
         get("accent"),
         get("selectionBackground")
     );
-    css.push_str(r#"  --brand-500: var(--omarchy-accent); --brand-560: var(--omarchy-accent); --brand-experiment: var(--omarchy-accent); --brand-experiment-560: var(--omarchy-accent);
-  --text-normal: var(--omarchy-fg); --text-default: var(--omarchy-fg); --text-muted: var(--omarchy-muted); --header-primary: var(--omarchy-fg); --header-secondary: var(--omarchy-muted);
-  --interactive-normal: var(--omarchy-fg); --interactive-active: var(--omarchy-accent); --text-link: var(--omarchy-accent);
-  --omarchy-hover: color-mix(in oklab, var(--omarchy-accent) 14%, transparent); --omarchy-active: color-mix(in oklab, var(--omarchy-accent) 24%, transparent); --omarchy-highlight: color-mix(in oklab, var(--omarchy-accent) 20%, transparent); --omarchy-mention: color-mix(in oklab, var(--omarchy-accent) 30%, transparent);
-  --background-modifier-selected: var(--omarchy-active) !important; --background-modifier-hover: var(--omarchy-hover) !important; --background-modifier-active: var(--omarchy-active) !important;
-  --mention-background: var(--omarchy-mention) !important; --mention-foreground: var(--omarchy-fg) !important;
-  --message-highlight-background-default: var(--omarchy-highlight) !important; --message-highlight-background-hover: var(--omarchy-active) !important;
-  --message-mentioned-background-default: var(--omarchy-highlight) !important; --message-mentioned-background-hover: var(--omarchy-active) !important;
-  --keyword-highlight-background: var(--omarchy-mention) !important;
-  --interactive-background-hover: var(--omarchy-hover) !important; --interactive-background-selected: var(--omarchy-active) !important; --interactive-background-active: var(--omarchy-active) !important;
-  --interactive-text-default: var(--omarchy-fg) !important; --interactive-text-hover: var(--omarchy-fg) !important; --interactive-text-active: var(--omarchy-accent) !important; --interactive-icon-default: var(--omarchy-fg) !important; --interactive-icon-hover: var(--omarchy-fg) !important; --interactive-icon-active: var(--omarchy-accent) !important;
-  --background-base-lowest: var(--omarchy-bg-dark) !important; --background-base-lower: var(--omarchy-bg) !important; --background-base-low: var(--omarchy-bg) !important; }
-.theme-dark ::selection, .theme-light ::selection { background: var(--omarchy-accent) !important; color: var(--omarchy-bg) !important; }
+    css.push_str(r#"  --brand-500: var(--samarchy-accent); --brand-560: var(--samarchy-accent); --brand-experiment: var(--samarchy-accent); --brand-experiment-560: var(--samarchy-accent);
+  --text-normal: var(--samarchy-fg); --text-default: var(--samarchy-fg); --text-muted: var(--samarchy-muted); --header-primary: var(--samarchy-fg); --header-secondary: var(--samarchy-muted);
+  --interactive-normal: var(--samarchy-fg); --interactive-active: var(--samarchy-accent); --text-link: var(--samarchy-accent);
+  --samarchy-hover: color-mix(in oklab, var(--samarchy-accent) 14%, transparent); --samarchy-active: color-mix(in oklab, var(--samarchy-accent) 24%, transparent); --samarchy-highlight: color-mix(in oklab, var(--samarchy-accent) 20%, transparent); --samarchy-mention: color-mix(in oklab, var(--samarchy-accent) 30%, transparent);
+  --background-modifier-selected: var(--samarchy-active) !important; --background-modifier-hover: var(--samarchy-hover) !important; --background-modifier-active: var(--samarchy-active) !important;
+  --mention-background: var(--samarchy-mention) !important; --mention-foreground: var(--samarchy-fg) !important;
+  --message-highlight-background-default: var(--samarchy-highlight) !important; --message-highlight-background-hover: var(--samarchy-active) !important;
+  --message-mentioned-background-default: var(--samarchy-highlight) !important; --message-mentioned-background-hover: var(--samarchy-active) !important;
+  --keyword-highlight-background: var(--samarchy-mention) !important;
+  --interactive-background-hover: var(--samarchy-hover) !important; --interactive-background-selected: var(--samarchy-active) !important; --interactive-background-active: var(--samarchy-active) !important;
+  --interactive-text-default: var(--samarchy-fg) !important; --interactive-text-hover: var(--samarchy-fg) !important; --interactive-text-active: var(--samarchy-accent) !important; --interactive-icon-default: var(--samarchy-fg) !important; --interactive-icon-hover: var(--samarchy-fg) !important; --interactive-icon-active: var(--samarchy-accent) !important;
+  --background-base-lowest: var(--samarchy-bg-dark) !important; --background-base-lower: var(--samarchy-bg) !important; --background-base-low: var(--samarchy-bg) !important; }
+.theme-dark ::selection, .theme-light ::selection { background: var(--samarchy-accent) !important; color: var(--samarchy-bg) !important; }
 .custom-theme-background {"#);
     for suffix in [
         "",
@@ -694,15 +730,18 @@ fn discord(c: &Context) -> Result<()> {
                 let entry = entry?;
                 let file = entry.file_name().to_string_lossy().to_ascii_lowercase();
                 if entry.file_type()?.is_file()
-                    && ((file.starts_with("omarchy-") && file.ends_with(suffix))
-                        || (c.restore && file == format!("omarchy{suffix}")))
+                    && (((file.starts_with("samarchy-") || file.starts_with("omarchy-"))
+                        && file.ends_with(suffix))
+                        || (c.restore
+                            && (file == format!("samarchy{suffix}")
+                                || file == format!("omarchy{suffix}"))))
                 {
                     fs::remove_file(entry.path())?;
                 }
             }
         }
         if !c.restore {
-            write(themes.join(format!("omarchy{suffix}")), &css)?;
+            write(themes.join(format!("samarchy{suffix}")), &css)?;
         }
         if better {
             let data = dir.join("data");
@@ -715,11 +754,12 @@ fn discord(c: &Context) -> Result<()> {
                     continue;
                 }
                 edit(c, &entry.path().join("themes.json"), &mut client, |v| {
-                    v.as_object_mut()
-                        .unwrap()
-                        .retain(|key, _| !key.to_ascii_lowercase().starts_with("omarchy"));
+                    v.as_object_mut().unwrap().retain(|key, _| {
+                        let key = key.to_ascii_lowercase();
+                        !key.starts_with("samarchy") && !key.starts_with("omarchy")
+                    });
                     if !c.restore {
-                        v["Omarchy"] = json!(true);
+                        v["Samarchy"] = json!(true);
                     }
                     Ok(())
                 })?;
@@ -736,9 +776,10 @@ fn discord(c: &Context) -> Result<()> {
             let removed = switch_list(
                 v,
                 "enabledThemes",
+                "samarchy",
                 "omarchy",
                 ".css",
-                (!c.restore).then_some("omarchy.css"),
+                (!c.restore).then_some("samarchy.css"),
                 &old,
             )?;
             if c.restore {
@@ -768,7 +809,7 @@ fn discord(c: &Context) -> Result<()> {
         })?;
     }
     if !installed && !has_phoenix && !c.restore {
-        let stage = c.root.join("integrations/discord/generated/omarchy.css");
+        let stage = c.root.join("integrations/discord/generated/samarchy.css");
         write(&stage, css)?;
         println!(
             "Discord CSS staged at {}. Install Vencord (https://vencord.dev/download) or BetterDiscord (https://betterdiscord.app) and reapply.",
@@ -812,17 +853,17 @@ mod tests {
             &path,
             r#"{"enabledThemes":["mine.css"],"plugins":{"ClientTheme":{"enabled":false,"other":12}}}"#,
         )?;
-        write(&bd, r#"{"Other":true,"Omarchy old":true}"#)?;
-        write(dir.join("themes/omarchy-old.css"), "obsolete")?;
+        write(&bd, r#"{"Other":true,"Samarchy old":true}"#)?;
+        write(dir.join("themes/samarchy-old.css"), "obsolete")?;
         run(&c, "discord")?;
         let first = settings(&path)?;
-        assert_eq!(first["enabledThemes"], json!(["mine.css", "omarchy.css"]));
+        assert_eq!(first["enabledThemes"], json!(["mine.css", "samarchy.css"]));
         assert_eq!(first["plugins"]["ClientTheme"]["enabled"], true);
-        assert!(!dir.join("themes/omarchy-old.css").exists());
-        assert_eq!(settings(&bd)?, json!({"Other":true,"Omarchy":true}));
-        let css = dir.join("themes/omarchy.css");
+        assert!(!dir.join("themes/samarchy-old.css").exists());
+        assert_eq!(settings(&bd)?, json!({"Other":true,"Samarchy":true}));
+        let css = dir.join("themes/samarchy.css");
         assert!(read(&css)?.contains("--theme-h: 329.88"));
-        assert!(read(&css)?.contains("--omarchy-muted: #000000"));
+        assert!(read(&css)?.contains("--samarchy-muted: #000000"));
         c.t["background"] = json!("#000000");
         run(&c, "discord")?;
         assert_eq!(settings(&path)?, first);
@@ -867,14 +908,14 @@ mod tests {
         run(&c, "obsidian")?;
         assert_eq!(read(&appearance)?, before);
         assert!(original(&appearance)?.is_none());
-        assert!(read(dir.join("snippets/omarchy-demo.css"))?.contains("#00ffff"));
+        assert!(read(dir.join("snippets/samarchy-demo.css"))?.contains("#00ffff"));
         c.preinstall = false;
         run(&c, "obsidian")?;
         c.t["name"] = json!("other");
         run(&c, "obsidian")?;
         assert_eq!(
             settings(&appearance)?["enabledCssSnippets"],
-            json!(["mine", "omarchy-other"])
+            json!(["mine", "samarchy-other"])
         );
         assert_eq!(settings(&app)?["baseTheme"], "light");
         c.restore = true;
@@ -893,7 +934,7 @@ mod tests {
         let mut c = fixture(tmp.path());
         let dir = c.roaming.join("qBittorrent");
         let ini = dir.join("qBittorrent.ini");
-        let theme = dir.join("omarchy-theme");
+        let theme = dir.join("samarchy-theme");
         let before = "[Other]\nGeneral\\UseCustomUITheme=false\n[Preferences]";
         write(&ini, before)?;
         run(&c, "qbittorrent")?;

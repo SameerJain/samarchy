@@ -169,8 +169,8 @@ impl Picker {
                         for (i, (title, color, help)) in [
                             ("Needs attention", Color32::LIGHT_RED, "The last change failed here. Fix the problem below, then apply the theme again."),
                             ("Working", Color32::LIGHT_GREEN, "The last change finished here."),
-                            ("Not themed yet", Color32::LIGHT_YELLOW, "Installed, but Omarchy has no result yet. Tick the app and apply a theme."),
-                            ("Not installed", Color32::GRAY, "Omarchy did not find these on this PC. You can ignore them."),
+                            ("Not themed yet", Color32::LIGHT_YELLOW, "Installed, but Samarchy has no result yet. Tick the app and apply a theme."),
+                            ("Not installed", Color32::GRAY, "Samarchy did not find these on this PC. You can ignore them."),
                         ]
                         .into_iter()
                         .enumerate()
@@ -322,8 +322,8 @@ mod tests {
     use super::*;
     #[test]
     fn tabs_and_favorites_filter_selection() {
-        let a = json!({"name":"nord","displayName":"Nord","section":"omarchy"});
-        let b = json!({"name":"aura","displayName":"Aura","section":"non-omarchy"});
+        let a = json!({"name":"nord","displayName":"Nord","section":"samarchy"});
+        let b = json!({"name":"aura","displayName":"Aura","section":"community"});
         let f = json!({"aura":true});
         assert!(!visible(&a, "", true, false, &f));
         assert!(visible(&b, "", true, false, &f));

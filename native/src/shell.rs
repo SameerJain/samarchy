@@ -16,7 +16,12 @@ use winreg::{
     enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
 };
 
-const MARK: &str = "# created by Omarchy for Windows";
+const MARK: &str = "# created by Samarchy for Windows";
+const OLD_MARK: &str = "# created by Omarchy for Windows";
+fn marked(text: &str) -> bool {
+    // Files written before the rebrand carry the old header.
+    text.lines().next().is_some_and(|l| l == MARK || l == OLD_MARK)
+}
 const ANSI: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
@@ -168,7 +173,7 @@ fn shell(c: &Context) -> Result<()> {
             options.push(format!("{option} = '{color}'"));
         }
         block = format!(
-            r#"# >>> Omarchy {title} >>>
+            r#"# >>> Samarchy {title} >>>
 try {{
   Set-PSReadLineOption -Colors @{{ {} }} -ErrorAction SilentlyContinue
   if (-not $env:STARSHIP_SHELL) {{
@@ -178,7 +183,7 @@ try {{
     }}
   }}
 }} catch {{}}
-# <<< Omarchy {title} <<<
+# <<< Samarchy {title} <<<
 "#,
             options.join("; "),
             channels(t["green"].as_str().unwrap())?,
@@ -186,8 +191,9 @@ try {{
         )
         .replace('\n', "\r\n");
     }
-    let managed =
-        Regex::new(r"(?ms)^# >>> Omarchy [^\r\n]* >>>\r?\n.*?^# <<< Omarchy [^\r\n]* <<<\r?\n?")?;
+    let managed = Regex::new(
+        r"(?ms)^# >>> (?:Samarchy|Omarchy) [^\r\n]* >>>\r?\n.*?^# <<< (?:Samarchy|Omarchy) [^\r\n]* <<<\r?\n?",
+    )?;
     for name in [
         "PowerShell/Microsoft.PowerShell_profile.ps1",
         "PowerShell/Microsoft.VSCode_profile.ps1",
@@ -253,7 +259,7 @@ fn syntax(name: &str) -> &'static str {
 
 fn owned(path: &Path, restore: bool) -> Result<bool> {
     if path.try_exists()? {
-        if read(path)?.lines().next() != Some(MARK) {
+        if !marked(&read(path)?) {
             return Ok(false);
         }
         if restore {
@@ -290,7 +296,7 @@ fn cli(c: &Context) -> Result<()> {
     let syn = syntax(t["name"].as_str().unwrap_or_default());
     let bat = c.roaming.join("bat/config");
     let old = optional(&bat)?;
-    let ours = old.lines().next() == Some(MARK);
+    let ours = marked(&old);
     let mut lines: Vec<_> = old.lines().filter(|s| !s.starts_with("--theme=")).collect();
     if c.restore {
         if ours {
@@ -410,7 +416,23 @@ fn legacy(value: &str) -> bool {
 fn environment(c: &Context) -> Result<()> {
     let user = RegKey::predef(HKEY_CURRENT_USER);
     let (vars, _) = user.create_subkey("Environment")?;
-    let (saved, _) = user.create_subkey(r"Software\Omarchy\ShellEnvironment")?;
+    let (saved, _) = user.create_subkey(r"Software\Samarchy\ShellEnvironment")?;
+    // Move saved originals from the pre-rebrand key, once.
+    if let Ok(old_saved) = user.open_subkey(r"Software\Omarchy\ShellEnvironment") {
+        for name in [
+            "FZF_DEFAULT_OPTS",
+            "FZF_DEFAULT_OPTS.absent",
+            "EZA_COLORS",
+            "EZA_COLORS.absent",
+        ] {
+            if saved.get_raw_value(name).is_err() {
+                if let Ok(v) = old_saved.get_raw_value(name) {
+                    saved.set_raw_value(name, &v)?;
+                    old_saved.delete_value(name)?;
+                }
+            }
+        }
+    }
     let mut fzf = String::new();
     let mut eza = Vec::new();
     if !c.restore {
@@ -500,9 +522,11 @@ fn starship(c: &Context) -> Result<()> {
         return Ok(());
     }
     let old = read(&path)?;
-    let select = Regex::new(r#"(?m)^[ \t]*palette[ \t]*=[ \t]*["']omarchy["'][ \t]*\r?\n?"#)?;
+    let select = Regex::new(
+        r#"(?m)^[ \t]*palette[ \t]*=[ \t]*["'](?:samarchy|omarchy)["'][ \t]*\r?\n?"#,
+    )?;
     let block = Regex::new(
-        r##"(?m)^# >>> Omarchy [^\r\n]*palette <<<\r?\n(?:\[palettes\.omarchy\]\r?\n|[a-zA-Z_]+ = "#[0-9a-fA-F]{6}"\r?\n?)*"##,
+        r##"(?m)^# >>> (?:Samarchy|Omarchy) [^\r\n]*palette <<<\r?\n(?:\[palettes\.(?:samarchy|omarchy)\]\r?\n|[a-zA-Z_]+ = "#[0-9a-fA-F]{6}"\r?\n?)*"##,
     )?;
     let clean = select.replace_all(&old, "");
     let clean = block.replace_all(&clean, "");
@@ -523,7 +547,7 @@ fn starship(c: &Context) -> Result<()> {
     backup(&path)?;
     let t = &c.t;
     let mut next = format!(
-        "palette = \"omarchy\"\r\n{}\r\n# >>> Omarchy {} palette <<<\r\n[palettes.omarchy]\r\n",
+        "palette = \"samarchy\"\r\n{}\r\n# >>> Samarchy {} palette <<<\r\n[palettes.samarchy]\r\n",
         clean.trim_end(),
         t["displayName"].as_str().unwrap_or_default()
     );
@@ -552,7 +576,7 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
             return Ok(());
         }
         scheme += &format!(
-            "[colors]\nforeground = {0}\nbackground = {1}\ncursor_bg = {2}\ncursor_border = {2}\ncursor_fg = {1}\nselection_bg = {3}\nselection_fg = {4}\nansi = {5}\nbrights = {6}\n[metadata]\nname = \"Omarchy\"\n",
+            "[colors]\nforeground = {0}\nbackground = {1}\ncursor_bg = {2}\ncursor_border = {2}\ncursor_fg = {1}\nselection_bg = {3}\nselection_fg = {4}\nansi = {5}\nbrights = {6}\n[metadata]\nname = \"Samarchy\"\n",
             t["foreground"],
             t["background"],
             t["cursor"],
@@ -561,23 +585,38 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
             json!(ANSI.map(|k| &t[k])),
             json!(BRIGHT.map(|k| &t[k]))
         );
-        return generated(&dir.join("colors/Omarchy.toml"), &scheme);
+        // Drop the pre-rebrand generated scheme, if it is ours.
+        let legacy = dir.join("colors/Omarchy.toml");
+        if legacy.is_file() && marked(&read(&legacy)?) {
+            fs::remove_file(legacy)?;
+        }
+        return generated(&dir.join("colors/Samarchy.toml"), &scheme);
     }
     let dir = c.roaming.join("alacritty");
     if !dir.is_dir() {
         return Ok(());
     }
     let path = dir.join("alacritty.toml");
-    let theme = dir.join("omarchy.toml");
+    let theme = dir.join("samarchy.toml");
     let old = optional(&path)?;
-    const IMPORT: &str = "import = [\"omarchy.toml\"] # Omarchy";
+    const IMPORT: &str = "import = [\"samarchy.toml\"] # Samarchy";
+    const OLD_IMPORT: &str = "import = [\"omarchy.toml\"] # Omarchy";
+    let strip_imports = Regex::new(&format!(
+        r"(?m)^(?:{}|{})\r?\n?",
+        regex::escape(IMPORT),
+        regex::escape(OLD_IMPORT)
+    ))?;
+    // The pre-rebrand import line and theme file are ours to remove.
+    let legacy_theme = dir.join("omarchy.toml");
+    if legacy_theme.is_file() && marked(&read(&legacy_theme)?) {
+        fs::remove_file(&legacy_theme)?;
+    }
     if c.restore {
-        let clean =
-            Regex::new(&format!(r"(?m)^{}\r?\n?", regex::escape(IMPORT)))?.replace_all(&old, "");
+        let clean = strip_imports.replace_all(&old, "");
         if clean != old {
             write(&path, clean.as_bytes())?;
         }
-        if theme.is_file() && read(&theme)?.starts_with(MARK) {
+        if theme.is_file() && marked(&read(&theme)?) {
             fs::remove_file(theme)?;
         }
         return Ok(());
@@ -597,9 +636,10 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
         }
     }
     generated(&theme, &scheme)?;
-    if !old.contains("omarchy.toml") {
+    let old = strip_imports.replace_all(&old, "").into_owned();
+    if !old.contains("samarchy.toml") {
         if Regex::new(r"(?m)^\s*(?:general\.)?import\s*=")?.is_match(&old) {
-            eprintln!("Alacritty: add \"omarchy.toml\" to your existing imports");
+            eprintln!("Alacritty: add \"samarchy.toml\" to your existing imports");
         } else {
             backup(&path)?;
             write(path, format!("{IMPORT}\r\n{old}"))?;
@@ -629,12 +669,12 @@ fn btop(c: &Context, dir: &Path) -> Result<()> {
         } else {
             render(c, "btop.theme.tpl")?
         };
-        generated(&themes.join(format!("omarchy-{name}.theme")), &text)?;
+        generated(&themes.join(format!("samarchy-{name}.theme")), &text)?;
         if c.preinstall {
             return Ok(());
         }
         backup(&path)?;
-        format!("color_theme = \"omarchy-{name}\"")
+        format!("color_theme = \"samarchy-{name}\"")
     };
     if line.is_match(&old) {
         let text = line.replace_all(&old, NoExpand(&next));
@@ -649,7 +689,7 @@ fn btop(c: &Context, dir: &Path) -> Result<()> {
             let item = item?;
             let name = item.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with("omarchy-")
+            if (name.starts_with("samarchy-") || name.starts_with("omarchy-"))
                 && name.ends_with(".theme")
                 && item.file_type()?.is_file()
             {
@@ -719,9 +759,9 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
     {
         return Ok(());
     }
-    let name = format!("omarchy-{}", c.t["name"].as_str().unwrap_or_default());
+    let name = format!("samarchy-{}", c.t["name"].as_str().unwrap_or_default());
     let file = dir.join("themes").join(if claude {
-        "omarchy.json".into()
+        "samarchy.json".into()
     } else {
         format!("{name}.json")
     });
@@ -733,6 +773,22 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             opencode(c)?
         };
         generated(&file, &data)?;
+        if !claude {
+            // Prune pre-rebrand per-theme files.
+            let themes = dir.join("themes");
+            if themes.is_dir() {
+                for item in fs::read_dir(&themes)? {
+                    let item = item?;
+                    if item
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("omarchy-")
+                    {
+                        fs::remove_file(item.path())?;
+                    }
+                }
+            }
+        }
         if c.preinstall {
             return Ok(());
         }
@@ -748,11 +804,11 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             prefs(saved)?.get("theme").cloned()
         } else if obj.get("theme").is_some_and(|v| {
             if claude {
-                v == "custom:omarchy"
+                v == "custom:samarchy" || v == "custom:omarchy"
             } else {
-                v["name"]
-                    .as_str()
-                    .is_some_and(|n| n.starts_with("omarchy-"))
+                v["name"].as_str().is_some_and(|n| {
+                    n.starts_with("samarchy-") || n.starts_with("omarchy-")
+                })
             }
         }) {
             None
@@ -772,7 +828,7 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             "dark"
         };
         Some(if claude {
-            json!("custom:omarchy")
+            json!("custom:samarchy")
         } else {
             json!({"name":name,"mode":mode})
         })
@@ -785,8 +841,14 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
         }
         write(&path, serde_json::to_vec_pretty(&doc)?)?;
     }
-    if c.restore && claude && file.is_file() && prefs(&file)?["name"] == "Omarchy" {
-        fs::remove_file(file)?;
+    if c.restore && claude {
+        if file.is_file() && prefs(&file)?["name"] == "Samarchy" {
+            fs::remove_file(&file)?;
+        }
+        let legacy = dir.join("themes/omarchy.json");
+        if legacy.is_file() && prefs(&legacy)?["name"] == "Omarchy" {
+            fs::remove_file(legacy)?;
+        }
     }
     Ok(())
 }
@@ -821,7 +883,7 @@ mod tests {
         c.preinstall = true;
         run(&c, "opencode")?;
         assert!(!bak(&oc).exists());
-        let doc = prefs(c.home.join(".config/opencode/themes/omarchy-nord.json"))?;
+        let doc = prefs(c.home.join(".config/opencode/themes/samarchy-nord.json"))?;
         assert_eq!(doc["light"]["hue"], doc["dark"]["hue"]);
         assert_eq!(doc["dark"]["hue"]["interactive"]["400"], c.t["accent"]);
         assert_eq!(doc["light"]["hue"]["neutral"]["900"], "#2e3440");
@@ -830,9 +892,9 @@ mod tests {
             run(&c, key)?;
             run(&c, key)?;
         }
-        assert_eq!(prefs(&claude)?["theme"], "custom:omarchy");
+        assert_eq!(prefs(&claude)?["theme"], "custom:samarchy");
         let mut live = prefs(&oc)?;
-        assert_eq!(live["theme"], json!({"name":"omarchy-nord","mode":"dark"}));
+        assert_eq!(live["theme"], json!({"name":"samarchy-nord","mode":"dark"}));
         live["model"] = json!("new");
         write(&oc, live.to_string())?;
         c.restore = true;
@@ -843,7 +905,7 @@ mod tests {
             json!({"theme":{"name":"personal"},"model":"new"})
         );
         assert_eq!(prefs(&claude)?, json!({}));
-        assert!(!c.home.join(".claude/themes/omarchy.json").exists());
+        assert!(!c.home.join(".claude/themes/samarchy.json").exists());
         Ok(())
     }
 
@@ -856,7 +918,7 @@ mod tests {
             .join("Documents/PowerShell/Microsoft.PowerShell_profile.ps1");
         let sp = c.home.join(".config/starship.toml");
         let al = c.roaming.join("alacritty/alacritty.toml");
-        let wez = c.home.join(".config/wezterm/colors/Omarchy.toml");
+        let wez = c.home.join(".config/wezterm/colors/Samarchy.toml");
         let bat = c.roaming.join("bat/config");
         let mintty = c.home.join(".minttyrc");
         let lazy = c.roaming.join("lazygit/config.yml");
@@ -872,10 +934,10 @@ mod tests {
             run(&c, key)?;
             run(&c, key)?;
         }
-        assert_eq!(read(&profile)?.matches("# >>> Omarchy").count(), 1);
-        assert_eq!(read(&sp)?.matches("[palettes.omarchy]").count(), 1);
-        assert!(read(&sp)?.starts_with("palette = \"omarchy\""));
-        assert_eq!(read(&al)?.matches("omarchy.toml").count(), 1);
+        assert_eq!(read(&profile)?.matches("# >>> Samarchy").count(), 1);
+        assert_eq!(read(&sp)?.matches("[palettes.samarchy]").count(), 1);
+        assert!(read(&sp)?.starts_with("palette = \"samarchy\""));
+        assert_eq!(read(&al)?.matches("samarchy.toml").count(), 1);
         assert!(read(&wez)?.contains("brights = ["));
         assert!(read(&bat)?.contains("--theme=\"Nord\""));
         assert!(read(&lazy)?.starts_with(MARK));
@@ -936,16 +998,16 @@ mod tests {
         c.preinstall = true;
         btop(&c, dir.path())?;
         assert_eq!(read(&path)?, old);
-        assert!(dir.path().join("themes/omarchy-nord.theme").is_file());
+        assert!(dir.path().join("themes/samarchy-nord.theme").is_file());
         assert!(!bak(&path).exists());
         c.preinstall = false;
         btop(&c, dir.path())?;
-        assert_eq!(read(&path)?, "color_theme = \"omarchy-nord\"\r\n");
+        assert_eq!(read(&path)?, "color_theme = \"samarchy-nord\"\r\n");
         write(&path, read(&path)? + "update_ms = 1000\n")?;
         c.restore = true;
         btop(&c, dir.path())?;
         assert_eq!(read(path)?, format!("{old}update_ms = 1000\n"));
-        assert!(!dir.path().join("themes/omarchy-nord.theme").exists());
+        assert!(!dir.path().join("themes/samarchy-nord.theme").exists());
         Ok(())
     }
 

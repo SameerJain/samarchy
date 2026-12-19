@@ -137,7 +137,7 @@ pub fn load(dir: &Path) -> Result<Value> {
         0.25
     ));
     t["displayName"] = json!(title);
-    t["section"] = json!("omarchy");
+    t["section"] = json!("samarchy");
     let vs = prefs(dir.join("vscode.json"))?;
     t["vscode"] = json!({"extension":vs["extension"],"colorTheme":vs["name"]});
     let custom = prefs(dir.join("windows.json"))?;
@@ -149,6 +149,11 @@ pub fn load(dir: &Path) -> Result<Value> {
         }
     }
     t["name"] = json!(name);
+    // Old installs stamped "omarchy"/"non-omarchy"; fold those into the new names.
+    t["section"] = json!(match t["section"].as_str() {
+        Some("community") | Some("non-omarchy") => "community",
+        _ => "samarchy",
+    });
     ensure!(
         t["displayName"].is_string()
             && ANSI
@@ -178,12 +183,12 @@ pub fn load(dir: &Path) -> Result<Value> {
         .find(|v| contrast(v, &t["background"]) >= 3.)
         .unwrap_or(&t["foreground"])
         .clone();
-    let label = format!("Omarchy {}", t["displayName"].as_str().unwrap());
+    let label = format!("Samarchy {}", t["displayName"].as_str().unwrap());
     if t["windowsTerminal"]["schemeName"].is_null() {
         t["windowsTerminal"] = json!({"schemeName":label})
     }
     if t["vscode"]["colorTheme"].is_null() && t["vscode"]["extension"].is_null() {
-        t["vscode"] = json!({"extension":"omarchy-local.palette-themes","colorTheme":label})
+        t["vscode"] = json!({"extension":"samarchy-local.palette-themes","colorTheme":label})
     }
     Ok(t)
 }
@@ -266,7 +271,7 @@ fn bundled() {
         );
         assert!(t["vscode"]["colorTheme"].is_string(), "{name} editor theme");
         assert!(
-            ["omarchy", "non-omarchy"].contains(&t["section"].as_str().unwrap()),
+            ["samarchy", "community"].contains(&t["section"].as_str().unwrap()),
             "{name} section"
         );
     }
