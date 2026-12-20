@@ -9,6 +9,8 @@ pub(crate) fn download(url: &str, out: &Path) -> Result<()> {
             "-q",
             "--proto",
             "=https",
+            "--proto-redir",
+            "=https",
             "-fsSL",
             "--connect-timeout",
             "30",

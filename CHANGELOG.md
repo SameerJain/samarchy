@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.1
+
+- Security review fixes: update downloads now refuse HTTP redirects (HTTPS only, pinned checksum unchanged), and theme-install URLs explicitly reject dot segments.
+- Download analytics moved to a private repository; counts are no longer published here.
+
 ## 3.0.0
 
 Samarchy is the new name. Omarchy Theme System for Windows is now **Samarchy** — same app, same themes, new name everywhere: picker, tray, installer (`Samarchy-Setup.exe`), install folder, and generated theme names (Terminal schemes, editor palettes, Discord/Spotify themes).
