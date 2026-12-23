@@ -489,31 +489,27 @@ fn rainmeter(c: &Context) -> Result<()> {
         }
         return Ok(());
     }
-    if !c.test && skins.join("Omarchy/Omarchy.ini").is_file() {
+    let ini = skin(c);
+    let new = !path.try_exists()?;
+    if !new && fs::read(&path)? == ini {
+        return Ok(());
+    }
+    write(path, ini)?;
+    // A theme swap must not open Rainmeter or bring back a clock the user closed.
+    if c.test || !running(&exe)? {
+        return Ok(());
+    }
+    if !new {
+        invoke(&exe, &["!Refresh", "Samarchy"])?;
+        return Ok(());
+    }
+    if skins.join("Omarchy/Omarchy.ini").is_file() {
         // Stop the pre-rebrand skin so two clocks do not show at once.
         let _ = invoke(&exe, &["!DeactivateConfig", "Omarchy"]);
     }
-    let ini = skin(c);
-    let changed = !path.try_exists()? || fs::read(&path)? != ini;
-    if changed {
-        write(path, ini)?;
-    }
-    if c.test {
-        return Ok(());
-    }
-    let live = running(&exe)?;
-    if !live {
-        command(&exe).spawn()?;
-        sleep(Duration::from_secs(1));
-    }
-    if changed || !live {
-        invoke(&exe, &["!RefreshApp"])?;
-        sleep(Duration::from_millis(500));
-    }
+    invoke(&exe, &["!RefreshApp"])?;
+    sleep(Duration::from_millis(500));
     invoke(&exe, &["!ActivateConfig", "Samarchy", "Samarchy.ini"])?;
-    if changed {
-        invoke(&exe, &["!Refresh", "Samarchy"])?;
-    }
     Ok(())
 }
 
@@ -618,6 +614,8 @@ fn running(path: &Path) -> Result<bool> {
 fn processes(path: &Path, stop: bool) -> Result<bool> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     let name = path.file_name().unwrap().to_string_lossy();
+    // Windows reports backslashes only; a joined "Rainmeter/Rainmeter.exe" would never match.
+    let wanted = path.to_string_lossy().replace('/', r"\");
     let mut found = false;
     unsafe {
         let raw = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -651,7 +649,7 @@ fn processes(path: &Path, stop: bool) -> Result<bool> {
                     if QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut n) != 0 {
                         let full = String::from_utf16_lossy(&buf[..n as usize]);
                         let actual = Path::new(&full);
-                        if path.is_absolute() && full.eq_ignore_ascii_case(&path.to_string_lossy())
+                        if path.is_absolute() && full.eq_ignore_ascii_case(&wanted)
                             || !path.is_absolute()
                                 && actual.file_name().is_some_and(|s| {
                                     s.to_string_lossy().eq_ignore_ascii_case(&name)
@@ -1143,6 +1141,14 @@ mod tests {
             assert_eq!(browser_color(&c)?, "#000000");
         }
         run(&c, "browsers")
+    }
+
+    #[test]
+    fn running_accepts_forward_slashes() -> Result<()> {
+        let exe = env::current_exe()?;
+        assert!(running(Path::new(&exe.to_string_lossy().replace('\\', "/")))?);
+        assert!(!running(&exe.with_file_name("elsewhere").join(exe.file_name().unwrap()))?);
+        Ok(())
     }
 
     #[test]

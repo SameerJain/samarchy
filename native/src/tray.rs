@@ -29,6 +29,8 @@ use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 const NAME: &str = "Samarchy";
 const ID: &str = "Samarchy";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const APPROVED: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Samarchy";
 const CLASS: *const u16 = w!("SamarchyTray");
 // Pre-rebrand registration, cleaned up once by the new app.
@@ -124,6 +126,23 @@ pub fn startup(on: bool) -> Result<()> {
     Ok(())
 }
 
+/// Points an existing startup entry, including one from 2.x, at this exe.
+fn migrate_startup(hkcu: &RegKey, exe: &Path) -> Result<()> {
+    let (run, _) = hkcu.create_subkey(RUN)?;
+    if run.get_raw_value(OLD_ID).is_ok() {
+        // Task Manager keeps its on/off choice by entry name, so carry it over.
+        let (approved, _) = hkcu.create_subkey(APPROVED)?;
+        if let Ok(choice) = approved.get_raw_value(OLD_ID) {
+            approved.set_raw_value(ID, &choice)?;
+        }
+    } else if run.get_raw_value(ID).is_err() {
+        return Ok(());
+    }
+    run.set_value(ID, &command_line(exe, "--startup"))?;
+    allow_missing(run.delete_value(OLD_ID))?;
+    Ok(())
+}
+
 fn shortcut_path() -> Result<PathBuf> {
     Ok(crate::known_folder(CSIDL_PROGRAMS)?.join("Samarchy.lnk"))
 }
@@ -206,6 +225,7 @@ fn register(root: &Path) -> Result<()> {
     key.set_value("UninstallString", &command_line(&exe, "--uninstall"))?;
     key.set_value("NoModify", &1u32)?;
     key.set_value("NoRepair", &1u32)?;
+    migrate_startup(&RegKey::predef(HKEY_CURRENT_USER), &exe)?;
     shortcut(&exe)?;
     // One-time cleanup of the pre-rebrand registration.
     let _ = allow_missing(
@@ -679,6 +699,31 @@ mod tests {
         assert_eq!(current(&json!({"theme":["a","b"]})), None);
         assert!(random_theme(&themes[..1], current(&p)).is_none());
         assert_eq!(title(random_theme(&themes, current(&p)).unwrap()), "IBM");
+    }
+
+    #[test]
+    fn startup_entry_follows_the_app_only_when_there_is_one() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let hkcu = RegKey::load_app_key(tmp.path().join("hive"), true)?;
+        let exe = Path::new(r"C:\Samarchy\Samarchy.exe");
+        let entry = r#""C:\Samarchy\Samarchy.exe" --startup"#;
+        let run = hkcu.create_subkey(RUN)?.0;
+        let approved = hkcu.create_subkey(APPROVED)?.0;
+
+        migrate_startup(&hkcu, exe)?;
+        assert!(run.get_raw_value(ID).is_err());
+
+        run.set_value(OLD_ID, &r#""C:\Old\OmarchyThemeSystem.exe" --startup"#)?;
+        approved.set_value(OLD_ID, &"off in Task Manager")?;
+        migrate_startup(&hkcu, exe)?;
+        assert_eq!(run.get_value::<String, _>(ID)?, entry);
+        assert!(run.get_raw_value(OLD_ID).is_err());
+        assert_eq!(approved.get_value::<String, _>(ID)?, "off in Task Manager");
+
+        run.set_value(ID, &r#""C:\Moved\OmarchyThemeSystem.exe" --startup"#)?;
+        migrate_startup(&hkcu, exe)?;
+        assert_eq!(run.get_value::<String, _>(ID)?, entry);
+        Ok(())
     }
 
     #[test]

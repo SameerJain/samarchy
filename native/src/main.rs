@@ -314,6 +314,13 @@ fn start() -> Result<()> {
             .map(|a| a[1].as_str())
             .unwrap_or("")
     };
+    // If the handover fails, this exe still works, so carry on and retry next time.
+    if (args.is_empty() || has("--startup") || has("--picker"))
+        && let Ok(Some(new)) = updates::renamed(&exe)
+        && std::process::Command::new(new).args(&args).spawn().is_ok()
+    {
+        return Ok(());
+    }
     if has("--picker") || has("--smoke") {
         return picker::open(root, has("--smoke"));
     }

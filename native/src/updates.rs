@@ -100,6 +100,22 @@ pub fn update(root: &Path) -> Result<String> {
 pub const EXE: &str = "dist/Samarchy.exe";
 const MANIFEST: &str = "themes/bundled.json";
 
+/// The 2.x updater installs this app under its old name, which later updates never replace.
+/// Returns the exe to run instead.
+pub fn renamed(exe: &Path) -> Result<Option<PathBuf>> {
+    if !exe
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("OmarchyThemeSystem.exe"))
+    {
+        return Ok(None);
+    }
+    let new = exe.with_file_name("Samarchy.exe");
+    if !new.try_exists()? {
+        write(&new, fs::read(exe)?)?;
+    }
+    Ok(Some(new))
+}
+
 fn sha256(path: &Path) -> Result<String> {
     let mut hasher = Sha256::new();
     std::io::copy(&mut fs::File::open(path)?, &mut hasher)?;
@@ -259,6 +275,22 @@ pub fn install_release(root: &Path, stage: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_named_exe_hands_over_to_the_one_updates_replace() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let old = tmp.path().join("dist/OmarchyThemeSystem.exe");
+        let new = tmp.path().join(EXE);
+        write(&old, "3.0")?;
+        assert_eq!(renamed(&old)?, Some(new.clone()));
+        assert_eq!(read(&new)?, "3.0");
+        // A later update replaced only the new name.
+        write(&new, "3.1")?;
+        assert_eq!(renamed(&old)?, Some(new.clone()));
+        assert_eq!(read(&new)?, "3.1");
+        assert_eq!(renamed(&new)?, None);
+        Ok(())
+    }
 
     #[test]
     fn extra_or_deleted_wallpapers_protect_a_theme_even_if_colors_match() -> Result<()> {

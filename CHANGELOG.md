@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.2
+
+- Changing themes no longer opens Rainmeter, reloads your other skins or brings back a clock you closed. It only recolors the Samarchy skin if Rainmeter is already running.
+- Restore now takes the Samarchy clock off the desktop while Rainmeter is running.
+- Upgrading from 2.x with the Update button no longer leaves you stuck on that version. If you did this with 3.0.0 or 3.0.1, run `Samarchy-Setup.exe` once.
+- **Start with Windows** keeps working after an upgrade from 2.x.
+
 ## 3.0.1
 
 - Security review fixes: update downloads now refuse HTTP redirects (HTTPS only, pinned checksum unchanged), and theme-install URLs explicitly reject dot segments.

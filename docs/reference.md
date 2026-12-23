@@ -128,7 +128,9 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   `Samarchy.icls` you wrote yourself is left alone. The baseline records each IDE's scheme, so restore
   puts your own back and removes the generated scheme.
 - **Rainmeter** — `Samarchy` skin (clock + date + accent bar); `Samarchy.ini` is
-  rewritten with the theme colors on each apply.
+  rewritten with the theme colors on each apply. The skin opens by itself only
+  the first time, and only if Rainmeter is running. After that, applying a theme
+  never opens Rainmeter or a skin you closed; load it from Rainmeter's own menu.
 - **qBittorrent** — a folder UI theme (`%APPDATA%\qBittorrent\samarchy-theme`:
   `config.json` palette, torrent-state and log colors, plus a small
   `stylesheet.qss`) is rewritten on each apply and selected in

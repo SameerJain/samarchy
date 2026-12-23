@@ -38,15 +38,16 @@ jobs:
           name: samarchy
           path: dist/
 
-      - name: Package release zip
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Runs on every push, so a broken package shows up before the release tag.
+      - name: Package and test the release
         shell: pwsh
         run: |
           $pkg = 'Samarchy'
-          if ("v" + (Get-Content VERSION -Raw).Trim() -ne '${{ github.ref_name }}') { throw 'Release tag does not match VERSION' }
+          $tag = 'v' + (Get-Content VERSION -Raw).Trim()
+          if ('${{ github.ref_type }}' -eq 'tag' -and $tag -ne '${{ github.ref_name }}') { throw 'Release tag does not match VERSION' }
           git archive --format=tar --prefix="$pkg/" HEAD picker themes templates icons LICENSE README.md CHANGELOG.md VERSION | tar -xf -
           Copy-Item dist "$pkg\dist" -Recurse
-          Set-Content "$pkg\VERSION" '${{ github.ref_name }}' -NoNewline
+          Set-Content "$pkg\VERSION" $tag -NoNewline
           $themes = (Resolve-Path "$pkg/themes").Path
           $hashes = @{}
           Get-ChildItem $themes -Recurse -File | ForEach-Object {
@@ -79,8 +80,56 @@ jobs:
             $p = Start-Process "./$setup" -ArgumentList '--quiet' -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Installer failed ($run)" }
             $installed = Get-Content "$env:LOCALAPPDATA\Programs\$pkg\VERSION" -Raw
-            if ($installed.Trim() -ne '${{ github.ref_name }}') { throw "Wrong version installed ($run)" }
+            if ($installed.Trim() -ne $tag) { throw "Wrong version installed ($run)" }
           }
+
+      # Uses the real registry and Start menu of the runner. Do not run this on your own PC.
+      - name: Test upgrading from 2.x
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $windows = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
+          $programs = "$env:LOCALAPPDATA\Programs"
+          $old = "$programs\OmarchyThemeSystem"
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Samarchy.lnk'
+
+          # Later updates replace only dist\Samarchy.exe, so everything Windows opens must point there.
+          function Test-Upgrade($how, $start, $exe) {
+            Start-Process $start -ArgumentList '--startup'
+            # The app writes the Start menu shortcut last.
+            for ($i = 0; $i -lt 60 -and !(Test-Path $link); $i++) { Start-Sleep 1 }
+            if (!(Test-Path $link)) { throw "${how}: the app did not register itself" }
+            Start-Sleep 1
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
+            if ($target -ne $exe) { throw "${how}: Start menu opens $target, not $exe" }
+            $run = Get-Item "$windows\Run"
+            $startup = $run.GetValue('Samarchy')
+            if ($startup -ne "`"$exe`" --startup") { throw "${how}: Start with Windows runs '$startup', not $exe" }
+            if ($run.GetValue('OmarchyThemeSystem')) { throw "${how}: the 2.x startup entry is still there" }
+            if (!(Test-Path $exe)) { throw "${how}: $exe is missing" }
+            Get-Process Samarchy, OmarchyThemeSystem -ErrorAction SilentlyContinue | Stop-Process -PassThru | Wait-Process
+            Remove-Item $link
+            Remove-ItemProperty "$windows\Run" Samarchy
+          }
+          function Set-OldStartup {
+            Set-ItemProperty "$windows\Run" OmarchyThemeSystem "`"$old\dist\OmarchyThemeSystem.exe`" --startup"
+          }
+
+          # Update button: the 2.x updater installs the legacy package and keeps its folder and exe name.
+          New-Item $programs -ItemType Directory -Force | Out-Null
+          Copy-Item OmarchyThemeSystem $old -Recurse
+          Set-OldStartup
+          Test-Upgrade 'Update button' "$old\dist\OmarchyThemeSystem.exe" "$old\dist\Samarchy.exe"
+
+          # Setup: finds the 2.x install in the registry and moves it to the new folder.
+          Remove-Item "$old\dist\Samarchy.exe"
+          Remove-Item "$windows\Uninstall\Samarchy" -Recurse
+          New-Item "$windows\Uninstall\OmarchyThemeSystem" -Force | Set-ItemProperty -Name InstallLocation -Value $old
+          Set-OldStartup
+          $p = Start-Process ./Samarchy-Setup.exe -ArgumentList '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Setup failed over a 2.x install' }
+          $new = "$programs\Samarchy\dist\Samarchy.exe"
+          Test-Upgrade 'Setup' $new $new
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

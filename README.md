@@ -96,7 +96,8 @@ legacy-named zip it looks for), so **Update** on a 2.x install lands on
 Samarchy. Or run `Samarchy-Setup.exe` from the latest release for the full
 rename: Setup closes the old app, moves the install folder and your settings
 (favorites, history, picker choices) to the new names, and removes the old
-Start menu / uninstall entries. Backups named `.bak-omarchy` from 2.x are
+Start menu / uninstall entries. If you updated from 2.x to 3.0.0 or 3.0.1 with
+**Update** and later updates fail, run Setup once. Backups named `.bak-omarchy` from 2.x are
 still honored by Restore. Three one-word config changes if you themed these
 by hand before: WezTerm `config.color_scheme = 'Samarchy'`, Neovim
 `:colorscheme samarchy`, and Alacritty imports `samarchy.toml` (the old
