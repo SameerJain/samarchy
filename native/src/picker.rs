@@ -287,7 +287,18 @@ impl Picker {
                 }
                 Ok(msg)
             }) {
-                Ok(msg) => msg,
+                Ok(msg) => {
+                    // The space matters: updating a theme says "Updated <name>".
+                    if msg.starts_with("Updated to ")
+                        && std::process::Command::new(self.root.join(updates::EXE))
+                            .arg("--restart")
+                            .spawn()
+                            .is_ok()
+                    {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    msg
+                }
                 Err(e) => {
                     self.logs.push_str(&format!("{e:#}"));
                     format!("{e:#}")

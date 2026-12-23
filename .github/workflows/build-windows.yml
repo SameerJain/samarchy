@@ -84,7 +84,7 @@ jobs:
           }
 
       # Uses the real registry and Start menu of the runner. Do not run this on your own PC.
-      - name: Test upgrading from 2.x
+      - name: Test upgrading from 2.x and restarting
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -130,6 +130,22 @@ jobs:
           if ($p.ExitCode -ne 0) { throw 'Setup failed over a 2.x install' }
           $new = "$programs\Samarchy\dist\Samarchy.exe"
           Test-Upgrade 'Setup' $new $new
+
+          # After an update the picker runs --restart, which must replace both the tray app and the picker.
+          function Get-Picker { Get-Process Samarchy -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Samarchy' }
+          Start-Process $new
+          for ($i = 0; $i -lt 60 -and !(Get-Picker); $i++) { Start-Sleep 1 }
+          $before = @((Get-Process Samarchy -ErrorAction SilentlyContinue).Id)
+          if ($before.Count -ne 2 -or !(Get-Picker)) { throw 'Restart: the tray app and picker did not open' }
+          Start-Process $new -ArgumentList '--restart'
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep 1
+            $now = @((Get-Process Samarchy -ErrorAction SilentlyContinue).Id)
+            $restarted = $now.Count -eq 2 -and !($now | Where-Object { $_ -in $before }) -and (Get-Picker)
+            if ($restarted) { break }
+          }
+          if (!$restarted) { throw "Restart: expected a new tray app and picker. Before: $before. Now: $now" }
+          Get-Process Samarchy | Stop-Process
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

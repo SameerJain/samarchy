@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Update** now restarts Samarchy for you. When you update from 3.0.2 or older, exit the tray app and reopen Samarchy one last time.
+
 ## 3.0.2
 
 - Changing themes no longer opens Rainmeter, reloads your other skins or brings back a clock you closed. It only recolors the Samarchy skin if Rainmeter is already running.

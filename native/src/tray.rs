@@ -81,7 +81,7 @@ pub fn installed() -> Option<PathBuf> {
     None
 }
 
-/// Closes a running tray app and picker, then waits for the tray app to exit.
+/// Closes a running tray app and picker, then waits for both to exit.
 pub fn close() -> Result<()> {
     unsafe {
         for hwnd in [
@@ -102,6 +102,11 @@ pub fn close() -> Result<()> {
                     busy = true;
                     CloseHandle(mutex);
                 }
+            }
+            if !busy {
+                // The picker can outlive the tray app while its window closes.
+                busy = fs::File::open(crate::data_dir().join("picker.lock"))
+                    .is_ok_and(|lock| lock.try_lock().is_err());
             }
             if !busy {
                 return Ok(());
@@ -650,6 +655,10 @@ pub fn start(root: &Path) -> Result<()> {
     }
     if env::args_os().skip(1).any(|a| a == "--uninstall") {
         return uninstall(root);
+    }
+    if env::args_os().skip(1).any(|a| a == "--restart") {
+        // If the old app hangs, still open the picker.
+        let _ = close();
     }
     let login = env::args_os().skip(1).any(|a| a == "--startup");
     let mutex = unsafe { CreateMutexW(null(), 0, CLASS) };

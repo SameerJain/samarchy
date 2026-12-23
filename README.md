@@ -84,7 +84,7 @@ File Explorer and context menus keep their native styling.
 
 ## Update or undo
 
-- **Update** checks the download’s SHA-256. Restart the tray app afterward. Back up edited themes before upgrading from 2.0.
+- **Update** checks the download’s SHA-256, then restarts Samarchy. From 3.0.2 or older, exit the tray app and reopen it yourself. Back up edited themes before upgrading from 2.0.
 - **Undo last change** reverts the apps that changed successfully. If it fails, retry before applying another theme.
 - **Restore originals** returns to your pre-Samarchy settings. Keep the `factory` folder and `.bak-samarchy` files.
 
