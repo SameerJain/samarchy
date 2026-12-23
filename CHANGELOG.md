@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.0.3
 
 - **Update** now restarts Samarchy for you. When you update from 3.0.2 or older, exit the tray app and reopen Samarchy one last time.
 
