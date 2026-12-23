@@ -245,7 +245,9 @@ the taskbar hides while the script runs.
 - `Win+K` all keys. `Win+Space` Flow. `Win+Enter` terminal. `Win+Shift+B` Chrome.
 - `Win+1..0` workspaces, `Win+Arrows` focus, `Win+Shift+Arrows` move, `Win+W` close,
   `Win+T` float, `Win+F` fullscreen.
-- `Win+Shift+Space` shows/hides the Windows taskbar. `Win+Esc` power menu.
+- `Win` or the bar's logo opens Start and shows the Windows taskbar until Start
+  closes. Right-click the logo for the `Win+X` menu.
+- `Win+Shift+Space` keeps the taskbar shown or hidden. `Win+Esc` power menu.
 
 To turn it off: quit GlazeWM and omarchy.ahk from the tray, delete
 `GlazeWM.lnk` and `omarchy.ahk.lnk` from `shell:startup`, and switch Snap
