@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.4
+
+- A small loading card now appears while Samarchy opens, and the picker opens in the middle of your main screen.
+- Applying, restoring or undoing a theme shows a progress bar with the current app. Themes picked from the tray menu show the loading card. Scheduled random themes still use a notification.
+
 ## 3.0.3
 
 - **Update** now restarts Samarchy for you. When you update from 3.0.2 or older, exit the tray app and reopen Samarchy one last time.

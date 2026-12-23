@@ -95,6 +95,10 @@ struct Picker {
     pending: Option<mpsc::Receiver<Result<egui::ColorImage>>>,
     job: Option<thread::JoinHandle<Result<String>>>,
     progress: Option<mpsc::Receiver<String>>,
+    doing: String,
+    steps: usize,
+    total: usize,
+    splash: Option<splash::Splash>,
     smoke: bool,
     first: bool,
 }
@@ -187,6 +191,19 @@ impl Picker {
         };
         let (tx, rx) = mpsc::channel();
         self.progress = Some(rx);
+        self.steps = 0;
+        self.total = keys.len();
+        self.doing = if undo {
+            self.total = self.state["undo"]["targets"]
+                .as_object()
+                .map_or(0, |t| t.len());
+            "Undoing the last change".into()
+        } else if restore {
+            "Restoring originals".into()
+        } else {
+            let label = self.list[self.idx]["displayName"].as_str().unwrap();
+            format!("Applying {label}")
+        };
         let expected = undo.then(|| self.state["undo"].clone());
         self.logs.clear();
         self.job = Some(thread::spawn(move || {
@@ -256,7 +273,11 @@ impl Picker {
         }
         if let Some(rx) = &self.progress {
             for s in rx.try_iter() {
-                self.status = s.clone();
+                // Each app reports twice: when it starts, then its result.
+                if self.steps.is_multiple_of(2) {
+                    self.status = s.clone();
+                }
+                self.steps += 1;
                 self.logs.push_str(&format!("{s}\n"))
             }
         }
@@ -321,6 +342,10 @@ impl Picker {
 impl eframe::App for Picker {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.poll(ui);
+        // The window appears once the first frame is drawn.
+        if ui.ctx().cumulative_frame_nr() > 0 {
+            self.splash = None;
+        }
         if self.job.is_some() && ui.input(|i| i.viewport().close_requested()) {
             ui.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
@@ -454,7 +479,7 @@ impl eframe::App for Picker {
                         }
                         if ids.is_empty() {
                             ui.label(if self.stars && count == 0 { "Star a theme to save it here." } else { "No matching themes" });
-                        } else if self.panel.is_none() && (field.has_focus() || ui.memory(|m| m.focused().is_none())) {
+                        } else if self.panel.is_none() && self.progress.is_none() && (field.has_focus() || ui.memory(|m| m.focused().is_none())) {
                             let pos = ids.iter().position(|i| *i == self.idx).unwrap_or(0);
                             if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
                                 next = Some(ids[(pos + 1) % ids.len()])
@@ -618,7 +643,9 @@ impl eframe::App for Picker {
                     }
                     ui.add(egui::Label::new(&self.status).truncate()).on_hover_text(&self.status);
                 });
-                if self.panel.is_some() {
+                if self.progress.is_some() {
+                    self.show_progress(ui);
+                } else if self.panel.is_some() {
                     self.show_panel(ui);
                 } else if !egui::Popup::is_any_open(ui.ctx()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     if !self.search.is_empty() {
@@ -682,6 +709,7 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
         }
         return Ok(());
     }
+    let splash = splash::Splash::new("Opening Samarchy…");
     let list = themes(root)?;
     let p = prefs(data_dir().join("picker.json"))?;
     let idx = list
@@ -738,10 +766,20 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
         pending: None,
         job: None,
         progress: None,
+        doing: String::new(),
+        steps: 0,
+        total: 0,
+        splash: Some(splash),
         smoke,
         first: true,
     };
     app.select(idx);
+    if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("progress") {
+        app.progress = Some(mpsc::channel().1);
+        app.doing = "Applying Tokyo Night".into();
+        app.status = "VS Code".into();
+        (app.steps, app.total) = (9, 12);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon()?)
@@ -751,6 +789,8 @@ pub fn open(root: &Path, smoke: bool) -> Result<()> {
                 [1020., 740.]
             })
             .with_min_inner_size([820., 560.]),
+        // Open where the loading card was.
+        centered: true,
         ..Default::default()
     };
     eframe::run_native(

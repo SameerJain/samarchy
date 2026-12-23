@@ -136,6 +136,27 @@ impl Picker {
         }
         self.panel = Some(panel);
     }
+    pub(super) fn show_progress(&self, ui: &egui::Ui) {
+        let done = self.steps / 2;
+        egui::Modal::new(egui::Id::unique("progress")).show(ui.ctx(), |ui| {
+            ui.set_width(360.);
+            ui.heading(&self.doing);
+            ui.add_space(6.);
+            ui.add(
+                egui::ProgressBar::new(done as f32 / self.total.max(1) as f32)
+                    .desired_height(6.)
+                    .fill(Color32::from_rgb(149, 202, 247)),
+            );
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(format!("{} of {}", (done + 1).min(self.total), self.total));
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(&self.status).truncate());
+                    });
+                });
+            });
+        });
+    }
     pub(super) fn show_panel(&mut self, ui: &mut egui::Ui) {
         let Some(panel) = self.panel else { return };
         let height = ui.ctx().content_rect().height() * 0.61;

@@ -313,7 +313,8 @@ fn due(p: &Value, today: &str, login: bool) -> bool {
 
 enum Job {
     Theme(String, String),
-    Random,
+    /// True when the user just asked for it, false when it was scheduled.
+    Random(bool),
     Preinstall,
 }
 
@@ -336,7 +337,7 @@ fn schedule(tx: &Sender<Job>, login: bool) -> Result<()> {
             p["lastDailyDate"] = today.into();
             save(&p)?;
         }
-        tx.send(Job::Random)?;
+        tx.send(Job::Random(false))?;
     }
     Ok(())
 }
@@ -353,13 +354,14 @@ fn toggle(key: &str, tx: &Sender<Job>) -> Result<()> {
     }
     save(&p)?;
     if key == DAILY && on {
-        tx.send(Job::Random)?;
+        tx.send(Job::Random(true))?;
     }
     Ok(())
 }
 
 fn apply(root: &Path, hwnd: HWND, job: Job) -> Result<()> {
     let preinstall = matches!(job, Job::Preinstall);
+    let scheduled = matches!(job, Job::Random(false));
     let (name, label) = match job {
         Job::Theme(name, label) => (name, label),
         _ => {
@@ -384,10 +386,13 @@ fn apply(root: &Path, hwnd: HWND, job: Job) -> Result<()> {
             }
         }
     };
+    let mut _splash = None;
     if preinstall {
         notify(hwnd, "Pre-installing all theme assets...");
-    } else {
+    } else if scheduled {
         notify(hwnd, &format!("Applying {label}..."));
+    } else {
+        _splash = Some(crate::splash::Splash::new(&format!("Applying {label}…")));
     }
     crate::apply_saved(root, &name, preinstall)?;
     if preinstall {
@@ -483,7 +488,7 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     match choice {
         0 => (),
         1 => picker()?,
-        2 => tx.send(Job::Random)?,
+        2 => tx.send(Job::Random(true))?,
         3 => startup(!enabled)?,
         4 => toggle(RANDOM, tx)?,
         5 => toggle(DAILY, tx)?,

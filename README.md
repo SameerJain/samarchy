@@ -61,7 +61,7 @@ the app that failed and what to do about it.
 
 1. Open Samarchy from Start, the tray icon, or press **Ctrl+Alt+O**.
 2. Search for a theme and preview its wallpaper, Terminal and VS Code colors.
-3. Select the apps to change and click **Apply theme**. Check **App status** for failures or restart instructions.
+3. Select the apps to change and click **Apply theme**. A progress bar shows which app is changing. Check **App status** for failures or restart instructions.
 
 Star themes with **Favorite**. Open **Favorites** to pick a random favorite,
 or use the tray menu to switch themes daily. **History** recalls the last 20 changes.

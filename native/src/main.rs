@@ -16,6 +16,7 @@ mod history;
 mod picker;
 mod setup;
 mod shell;
+mod splash;
 mod tray;
 mod updates;
 mod web;
