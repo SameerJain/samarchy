@@ -17,7 +17,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build and test the Rust app
         shell: pwsh
@@ -33,7 +33,7 @@ jobs:
           if (!$p.WaitForExit(60000) -or $p.ExitCode -ne 0) { throw 'Native picker smoke test failed' }
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: samarchy
           path: dist/
@@ -144,7 +144,7 @@ jobs:
       # provenance attestation ties the files to this repo and workflow, so anyone can verify it came from here
       - name: Attest release files
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             Samarchy-Setup.exe
