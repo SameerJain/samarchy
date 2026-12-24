@@ -183,7 +183,7 @@ settings there, before changing anything, and `-Restore` puts those back.
 
 ## Themes
 
-### Samarchy (29)
+### Omarchy (29)
 anduril-bluechip, bluedotrb, catppuccin, catppuccin-latte, dotrb, ethereal,
 everforest, flexoki-dark, flexoki-light, gruvbox, hackerman, jade-horse,
 kanagawa, last-horizon, lumon, lupine, matte-black, miasma, nord, osaka-jade,

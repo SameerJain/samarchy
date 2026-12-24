@@ -26,7 +26,7 @@ services, no background patcher) that does three things:
 1. **Bundles themes** in Omarchy's folder format — a `colors.toml` palette,
    wallpapers, and optional per-app files — plus Windows-only extras like
    generated folder icons. The 29 themes that track upstream Omarchy sit in
-   the **Samarchy** collection; 105 fan-made themes from the community sit in
+   the **Omarchy** collection; 105 fan-made themes from the community sit in
    **Community**. Each theme folder credits its original author.
 2. **Generates the right file for each app** from that one palette: a Windows
    Terminal scheme, a VS Code/Cursor theme, a Starship palette, Discord CSS,
@@ -86,7 +86,7 @@ File Explorer and context menus keep their native styling.
 
 ## Update or undo
 
-- **Update** checks the download’s SHA-256, then restarts Samarchy. From 3.0.2 or older, exit the tray app and reopen it yourself. Back up edited themes before upgrading from 2.0.
+- Samarchy looks for a new version when it opens, and the button changes to **Update found**. Click it to download, check the SHA-256 and restart. From 3.0.2 or older, open Samarchy again yourself afterwards. Back up edited themes before upgrading from 2.0.
 - **Undo last change** reverts the apps that changed successfully. If it fails, retry before applying another theme.
 - **Restore originals** returns to your pre-Samarchy settings. Keep the `factory` folder and `.bak-samarchy` files.
 

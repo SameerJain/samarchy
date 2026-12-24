@@ -1,7 +1,11 @@
 use super::*;
 use eframe::egui::{self, Color32, RichText, Vec2};
 use rand::seq::SliceRandom;
-use std::{sync::mpsc, thread, time::Duration};
+use std::{
+    sync::{Arc, OnceLock, mpsc},
+    thread,
+    time::Duration,
+};
 
 fn detected(d: &Value) -> bool {
     if let Some(key) = d["registry"].as_str() {
@@ -72,6 +76,14 @@ fn visible(t: &Value, q: &str, fan: bool, stars: bool, favs: &Value) -> bool {
             !q.is_empty() || (t["section"] == "community") == fan
         }
 }
+const BLUE: Color32 = Color32::from_rgb(149, 202, 247);
+
+/// What a running job tells the progress window.
+enum Progress {
+    App(String),
+    Update(String, f32),
+}
+
 struct Picker {
     state: Value,
     favorites: Value,
@@ -98,7 +110,9 @@ struct Picker {
     preview_due: Option<std::time::Instant>,
     pending: Option<mpsc::Receiver<Result<egui::ColorImage>>>,
     job: Option<thread::JoinHandle<Result<String>>>,
-    progress: Option<mpsc::Receiver<String>>,
+    progress: Option<mpsc::Receiver<Progress>>,
+    update: Arc<OnceLock<updates::Release>>,
+    update_part: Option<f32>,
     doing: String,
     steps: usize,
     total: usize,
@@ -195,6 +209,7 @@ impl Picker {
         };
         let (tx, rx) = mpsc::channel();
         self.progress = Some(rx);
+        self.update_part = None;
         self.steps = 0;
         self.total = keys.len();
         self.doing = if undo {
@@ -212,7 +227,7 @@ impl Picker {
         self.logs.clear();
         self.job = Some(thread::spawn(move || {
             let report = |s: &str| {
-                let _ = tx.send(s.to_owned());
+                let _ = tx.send(Progress::App(s.to_owned()));
             };
             if undo {
                 return history::undo(&root, expected, report);
@@ -291,7 +306,15 @@ impl Picker {
             self.decode();
         }
         if let Some(rx) = &self.progress {
-            for s in rx.try_iter() {
+            for step in rx.try_iter() {
+                let s = match step {
+                    Progress::App(s) => s,
+                    Progress::Update(text, part) => {
+                        self.status = text;
+                        self.update_part = Some(part);
+                        continue;
+                    }
+                };
                 // Each app reports twice: when it starts, then its result.
                 if self.steps.is_multiple_of(2) {
                     self.status = s.clone();
@@ -308,8 +331,10 @@ impl Picker {
                 .join()
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("Worker stopped")));
             if let Some(rx) = self.progress.take() {
-                for s in rx.try_iter() {
-                    self.logs.push_str(&format!("{s}\n"));
+                for step in rx.try_iter() {
+                    if let Progress::App(s) = step {
+                        self.logs.push_str(&format!("{s}\n"));
+                    }
                 }
             }
             self.status = match result.and_then(|msg| {
@@ -450,6 +475,15 @@ pub fn style(ctx: &egui::Context) {
     visuals.selection.bg_fill = Color32::from_rgb(42, 73, 105);
     ctx.set_visuals(visuals);
 }
+fn look_for_update(update: Arc<OnceLock<updates::Release>>, ctx: egui::Context) {
+    thread::spawn(move || {
+        if let Ok(Some(release)) = updates::available() {
+            let _ = update.set(release);
+            ctx.request_repaint();
+        }
+    });
+}
+
 /// The loading card, unless a picker is already open and only needs to come forward.
 pub fn opening_card() -> Option<splash::Splash> {
     let open =
@@ -531,6 +565,8 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         pending: None,
         job: None,
         progress: None,
+        update: Arc::default(),
+        update_part: None,
         doing: String::new(),
         steps: 0,
         total: 0,
@@ -544,6 +580,16 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         app.doing = "Applying Tokyo Night".into();
         app.status = "VS Code".into();
         (app.steps, app.total) = (9, 12);
+    }
+    if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("update") {
+        app.progress = Some(mpsc::channel().1);
+        app.doing = "Updating Samarchy".into();
+        app.status = "v9.9.9 found. Downloading…".into();
+        app.update_part = Some(0.45);
+        let _ = app.update.set(updates::Release {
+            tag: "v9.9.9".into(),
+            size: 1,
+        });
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -563,6 +609,9 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         options,
         Box::new(move |cc| {
             style(&cc.egui_ctx);
+            if !smoke {
+                look_for_update(app.update.clone(), cc.egui_ctx.clone());
+            }
             Ok(Box::new(app))
         }),
     )

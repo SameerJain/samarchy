@@ -121,18 +121,24 @@ impl Picker {
     }
     pub(super) fn show_progress(&self, ui: &egui::Ui) {
         let done = self.steps / 2;
+        let (part, count) = match self.update_part {
+            Some(part) => (part, format!("{:.0}%", part * 100.)),
+            None => (
+                done as f32 / self.total.max(1) as f32,
+                format!("{} of {}", (done + 1).min(self.total), self.total),
+            ),
+        };
         egui::Modal::new(egui::Id::unique("progress")).show(ui.ctx(), |ui| {
             ui.set_width(360.);
-            ui.heading(&self.doing);
+            ui.horizontal(|ui| {
+                ui.heading(&self.doing);
+                ui.spinner();
+            });
             ui.add_space(6.);
-            ui.add(
-                egui::ProgressBar::new(done as f32 / self.total.max(1) as f32)
-                    .desired_height(6.)
-                    .fill(Color32::from_rgb(149, 202, 247)),
-            );
+            ui.add(egui::ProgressBar::new(part).desired_height(6.).fill(BLUE));
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(format!("{} of {}", (done + 1).min(self.total), self.total));
+                    ui.weak(count);
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.add(egui::Label::new(&self.status).truncate());
                     });

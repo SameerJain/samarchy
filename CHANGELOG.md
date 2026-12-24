@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.6
+
+- Samarchy looks for an update as soon as it opens. When there is one, the button turns blue and says **Update found**.
+- Updating shows what it is doing, with a progress bar and percentage. Installing is faster because new themes are no longer checked twice.
+- If an older Samarchy is still running in the tray after an update, opening the app replaces it. You no longer have to exit it yourself.
+- The built-in collection is now called **Omarchy** in the picker and the tray menu.
+
 ## 3.0.5
 
 - Ten more apps: Notepad++, Sublime Text, Zed, OBS Studio, VSCodium, VS Code Insiders, Windsurf, LibreWolf, Waterfox and Floorp. They were tested with sample settings, not yet with the apps installed, so please report anything that looks wrong.

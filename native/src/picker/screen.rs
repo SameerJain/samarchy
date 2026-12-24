@@ -29,15 +29,7 @@ impl Picker {
             ui.separator();
             self.daily_change(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(self.job.is_none(), egui::Button::new("Update"))
-                    .clicked()
-                {
-                    let root = self.root.clone();
-                    self.logs.clear();
-                    self.status = "Checking GitHub…".into();
-                    self.job = Some(thread::spawn(move || updates::update(&root)))
-                }
+                self.update_button(ui);
                 for (label, panel) in [
                     ("Manage", Panel::Manage),
                     ("History", Panel::History),
@@ -84,6 +76,38 @@ impl Picker {
         });
     }
 
+    fn update_button(&mut self, ui: &mut egui::Ui) {
+        let found = self.update.get().cloned();
+        let button = match &found {
+            Some(_) => {
+                egui::Button::new(RichText::new("Update found").color(Color32::BLACK)).fill(BLUE)
+            }
+            None => egui::Button::new("Update"),
+        };
+        let help = match &found {
+            Some(release) => format!("Install {} and restart Samarchy", release.tag),
+            None => "Look for a newer version".into(),
+        };
+        if !ui
+            .add_enabled(self.job.is_none(), button)
+            .on_hover_text(help)
+            .clicked()
+        {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.progress = Some(rx);
+        self.update_part = Some(0.);
+        self.doing = "Updating Samarchy".into();
+        self.logs.clear();
+        let root = self.root.clone();
+        self.job = Some(thread::spawn(move || {
+            updates::update(&root, found, |text, part| {
+                let _ = tx.send(Progress::Update(text, part));
+            })
+        }));
+    }
+
     fn daily_change(&mut self, ui: &mut egui::Ui) {
         let before = self.daily;
         let mut changed = ui
@@ -126,7 +150,7 @@ impl Picker {
         }
 
         ui.horizontal(|ui| {
-            for (fan, label) in [(false, "Samarchy"), (true, "Community")] {
+            for (fan, label) in [(false, "Omarchy"), (true, "Community")] {
                 let n = self
                     .list
                     .iter()
@@ -193,7 +217,7 @@ impl Picker {
                     let t = &self.list[i];
                     let fan = t["section"] == "community";
                     if !q.is_empty() && last != Some(fan) {
-                        ui.strong(if fan { "Community" } else { "Samarchy" });
+                        ui.strong(if fan { "Community" } else { "Omarchy" });
                         last = Some(fan)
                     }
                     ui.horizontal(|ui| {
@@ -390,7 +414,7 @@ impl Picker {
                 .add_enabled(
                     ready && valid,
                     egui::Button::new(RichText::new("Apply theme").color(Color32::BLACK))
-                        .fill(Color32::from_rgb(149, 202, 247)),
+                        .fill(BLUE),
                 )
                 .clicked()
                 || ready && valid && enter

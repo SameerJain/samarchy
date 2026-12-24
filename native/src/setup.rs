@@ -27,7 +27,7 @@ fn install(exe: &Path, root: &Path) -> Result<()> {
     let stage = tmp.path().join(FOLDER);
     if root.join("VERSION").is_file() {
         let _lock = apply_lock()?;
-        return updates::install_release(root, &stage);
+        return updates::install_release(root, &stage, |_| ());
     }
     // Antivirus can briefly hold new files open.
     let mut tries = 0;

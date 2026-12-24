@@ -356,7 +356,7 @@ fn start() -> Result<()> {
         return history::undo(root, None, |s| println!("{s}")).map(|_| ());
     }
     if has("--update") {
-        return updates::update(root).map(|s| println!("{s}"));
+        return updates::update(root, None, |_, _| ()).map(|s| println!("{s}"));
     }
     if has("--install") {
         return community::install(root, arg("--install")).map(|_| ());

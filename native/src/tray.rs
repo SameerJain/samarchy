@@ -28,6 +28,7 @@ use windows_sys::{
 };
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NAME: &str = "Samarchy";
 const ID: &str = "Samarchy";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -429,7 +430,7 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     let m = Menu(unsafe { CreatePopupMenu() });
     item(m.0, 1, "Open picker", 0)?;
     item(m.0, 2, "Random theme", 0)?;
-    for (other, label) in [(false, "Samarchy"), (true, "Community")] {
+    for (other, label) in [(false, "Omarchy"), (true, "Community")] {
         let mut sub: HMENU = null_mut();
         for (i, t) in themes.iter().enumerate() {
             if (t["section"] == "community") != other {
@@ -560,7 +561,8 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
         let hwnd = CreateWindowExW(
             0,
             CLASS,
-            null(),
+            // Tells a newer Samarchy that this one is outdated.
+            wide(VERSION).as_ptr(),
             0,
             0,
             0,
@@ -601,8 +603,8 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
             });
             let update = &NEW_VERSION;
             thread::spawn(move || {
-                if let Ok(Some(tag)) = crate::updates::available() {
-                    let _ = update.set(tag);
+                if let Ok(Some(release)) = crate::updates::available() {
+                    let _ = update.set(release.tag);
                     PostMessageW(handle as HWND, UPDATE, 0, 0);
                 }
             });
@@ -634,7 +636,7 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
                         let tag = NEW_VERSION.get().map_or("", |s| s);
                         notify(
                             hwnd,
-                            &format!("{tag} is available. Open the picker and press Update."),
+                            &format!("{tag} is available. Open the picker and press Update found."),
                         );
                         Ok(())
                     }
@@ -660,18 +662,30 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
     }
 }
 
-pub fn start(root: &Path, card: Option<Splash>) -> Result<()> {
+/// An update can replace the exe while the old tray app keeps running.
+fn outdated_tray() -> bool {
+    let mut title = [0; 32];
+    unsafe {
+        let hwnd = FindWindowW(CLASS, null());
+        let length = GetWindowTextW(hwnd, title.as_mut_ptr(), 32) as usize;
+        !hwnd.is_null() && String::from_utf16_lossy(&title[..length]) != VERSION
+    }
+}
+
+pub fn start(root: &Path, mut card: Option<Splash>) -> Result<()> {
     if env::var_os("SAMARCHY_TEST").is_some() {
         return Ok(());
     }
     if env::args_os().skip(1).any(|a| a == "--uninstall") {
         return uninstall(root);
     }
-    if env::args_os().skip(1).any(|a| a == "--restart") {
+    let login = env::args_os().skip(1).any(|a| a == "--startup");
+    let restart = env::args_os().skip(1).any(|a| a == "--restart");
+    if restart || !login && outdated_tray() {
+        card = card.or_else(|| Some(Splash::new("Restarting Samarchy…")));
         // If the old app hangs, still open the picker.
         let _ = close();
     }
-    let login = env::args_os().skip(1).any(|a| a == "--startup");
     let mutex = unsafe { CreateMutexW(null(), 0, CLASS) };
     if mutex.is_null() {
         return Err(io::Error::last_os_error().into());

@@ -1,9 +1,15 @@
 use super::*;
 use sha2::{Digest, Sha256};
-use std::{io::Read, os::windows::process::CommandExt, process::Command};
+use std::{
+    io::Read, os::windows::process::CommandExt, process::Command, thread::sleep, time::Duration,
+};
 
 pub(crate) fn download(url: &str, out: &Path) -> Result<()> {
-    let status = Command::new(PathBuf::from(env::var("SystemRoot")?).join("System32/curl.exe"))
+    watch_download(url, out, |_| ())
+}
+
+fn watch_download(url: &str, out: &Path, progress: impl Fn(u64)) -> Result<()> {
+    let mut curl = Command::new(PathBuf::from(env::var("SystemRoot")?).join("System32/curl.exe"))
         .creation_flags(0x08000000)
         .args([
             "-q",
@@ -24,7 +30,14 @@ pub(crate) fn download(url: &str, out: &Path) -> Result<()> {
         ])
         .arg(out)
         .arg(url)
-        .status()?;
+        .spawn()?;
+    let status = loop {
+        if let Some(status) = curl.try_wait()? {
+            break status;
+        }
+        progress(fs::metadata(out).map_or(0, |file| file.len()));
+        sleep(Duration::from_millis(50));
+    };
     ensure!(
         status.success(),
         "Download failed. Check the repository and connection."
@@ -57,8 +70,17 @@ fn version(s: &str) -> Result<Vec<u32>> {
         .map(|n| Ok(n.parse()?))
         .collect()
 }
-/// The latest release tag, when it is newer than this build.
-pub fn available() -> Result<Option<String>> {
+
+const PACKAGE: &str = "Samarchy-win-x64.zip";
+
+#[derive(Clone)]
+pub struct Release {
+    pub tag: String,
+    pub size: u64,
+}
+
+/// The latest release, when it is newer than this build.
+pub fn available() -> Result<Option<Release>> {
     let tmp = tempfile::tempdir()?;
     let api = tmp.path().join("release.json");
     download(
@@ -67,34 +89,52 @@ pub fn available() -> Result<Option<String>> {
     )?;
     let release = prefs(api)?;
     let tag = release["tag_name"].as_str().context("No release tag")?;
-    Ok((version(tag)? > version(env!("CARGO_PKG_VERSION"))?).then(|| tag.to_owned()))
+    if version(tag)? <= version(env!("CARGO_PKG_VERSION"))? {
+        return Ok(None);
+    }
+    let mut files = release["assets"].as_array().into_iter().flatten();
+    let package = files.find(|file| file["name"] == PACKAGE);
+    let size = package.and_then(|file| file["size"].as_u64());
+    Ok(Some(Release {
+        tag: tag.to_owned(),
+        size: size.context("The new release is still being built. Try again soon.")?,
+    }))
 }
-pub fn update(root: &Path) -> Result<String> {
-    let Some(tag) = available()? else {
-        return Ok("Up to date".into());
+
+/// Reports what it is doing and how much is done, from 0 to 1.
+pub fn update(root: &Path, found: Option<Release>, report: impl Fn(String, f32)) -> Result<String> {
+    report("Looking for an update…".into(), 0.);
+    let release = match found {
+        Some(release) => Some(release),
+        None => available()?,
+    };
+    let Some(Release { tag, size }) = release else {
+        return Ok("You have the latest version".into());
     };
     ensure!(
         !root.join(".git").exists(),
         "Update this checkout with git pull --ff-only and rebuild"
     );
     let tmp = tempfile::tempdir_in(root)?;
-    let url = format!(
-        "https://github.com/SameerJain/samarchy/releases/download/{tag}/Samarchy-win-x64.zip"
-    );
+    let url = format!("https://github.com/SameerJain/samarchy/releases/download/{tag}/{PACKAGE}");
     let zip = tmp.path().join("release.zip");
     let checksum = tmp.path().join("sha256");
     download(&format!("{url}.sha256"), &checksum)?;
-    download(&url, &zip)?;
+    watch_download(&url, &zip, |done| {
+        let part = done as f32 / size.max(1) as f32;
+        report(format!("{tag} found. Downloading…"), part.min(1.) * 0.8);
+    })?;
+    report("Checking the download…".into(), 0.8);
     let stage = verify(tmp.path(), &tag)?;
     let _lock = apply_lock()?;
     ensure!(
         version(&read(root.join("VERSION"))?)? == version(env!("CARGO_PKG_VERSION"))?,
         "Restart Samarchy before updating again"
     );
-    install_release(root, &stage)?;
-    Ok(format!(
-        "Updated to {tag}. Exit the tray app and reopen Samarchy."
-    ))
+    install_release(root, &stage, |part| {
+        report("Installing…".into(), 0.85 + part * 0.15);
+    })?;
+    Ok(format!("Updated to {tag}. Open Samarchy again to finish."))
 }
 
 pub const EXE: &str = "dist/Samarchy.exe";
@@ -188,7 +228,8 @@ fn previous(root: &Path) -> PathBuf {
         .with_extension(format!("previous-{}", env!("CARGO_PKG_VERSION")))
 }
 
-pub fn install_release(root: &Path, stage: &Path) -> Result<()> {
+/// Reports how much is done, from 0 to 1.
+pub fn install_release(root: &Path, stage: &Path, report: impl Fn(f32)) -> Result<()> {
     for dir in ["themes", "templates", "icons", "dist"] {
         check_path(&root.join(dir))?;
     }
@@ -197,6 +238,7 @@ pub fn install_release(root: &Path, stage: &Path) -> Result<()> {
     let backup = tempfile::tempdir_in(root)?;
     let mut moves = Vec::new();
     let mut theme_count = 0;
+    let themes = fs::read_dir(stage.join("themes"))?.count();
     for dir in ["themes", "templates", "icons"] {
         let saved = backup.path().join(dir);
         fs::create_dir(&saved)?;
@@ -213,12 +255,13 @@ pub fn install_release(root: &Path, stage: &Path) -> Result<()> {
                 );
             }
             if dir == "themes" && dest != root.join(MANIFEST) {
+                report(theme_count as f32 / themes as f32);
                 theme_count += 1;
                 let name = entry.file_name();
                 let name = name.to_str().context("Invalid theme name")?;
                 ensure!(
                     entry.path().join("colors.toml").is_file()
-                        && unchanged(&entry.path(), name, &new)?,
+                        && new[format!("{name}/colors.toml")].is_string(),
                     "Invalid bundled theme {name}"
                 );
                 if exists && !unchanged(&dest, name, &old)? {
@@ -376,7 +419,7 @@ mod tests {
             .read(true)
             .share_mode(1)
             .open(root.join("VERSION"))?;
-        let error = install_release(&root, &stage).unwrap_err();
+        let error = install_release(&root, &stage, |_| ()).unwrap_err();
         drop(lock);
         assert!(
             error.to_string().contains("rolled back") && error.to_string().ends_with("VERSION"),
@@ -390,7 +433,7 @@ mod tests {
         assert_eq!(prefs(root.join(MANIFEST))?, old);
         assert!(!root.join("themes/fresh").exists());
 
-        install_release(&root, &stage)?;
+        install_release(&root, &stage, |_| ())?;
         for path in files {
             assert_eq!(read(root.join(path))?, "new");
         }
@@ -406,7 +449,7 @@ mod tests {
         fs::remove_file(root.join(EXE))?;
         let repair = tmp.path().join("repair");
         unpack(&zip, &repair)?;
-        install_release(&root, &repair.join("Samarchy"))?;
+        install_release(&root, &repair.join("Samarchy"), |_| ())?;
         assert_eq!(read(root.join(EXE))?, "new");
         assert_eq!(read(previous(&root))?, "old");
         Ok(())
@@ -431,7 +474,17 @@ mod tests {
         ] {
             write(root.join(path), "old")?;
         }
-        install_release(&root, &stage)?;
+        // Updates trust this list to tell which themes someone edited.
+        let manifest = prefs(stage.join(MANIFEST))?;
+        for entry in fs::read_dir(stage.join("themes"))? {
+            let dir = entry?.path();
+            let name = dir.file_name().unwrap().to_string_lossy();
+            assert!(
+                dir.is_file() || unchanged(&dir, &name, &manifest)?,
+                "{name}"
+            );
+        }
+        install_release(&root, &stage, |_| ())?;
         assert_eq!(read(root.join("themes/local/colors.toml"))?, "old");
         assert_eq!(
             read(root.join("VERSION"))?.trim_start_matches('v'),
