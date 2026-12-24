@@ -491,6 +491,26 @@ pub fn opening_card() -> Option<splash::Splash> {
     (!open).then(|| splash::Splash::new("Opening Samarchy…"))
 }
 
+/// Room for everything, but never under the taskbar, where Apply would be out of reach.
+fn height() -> f32 {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        UI::{HiDpi::GetDpiForSystem, WindowsAndMessaging::*},
+    };
+    let mut work = RECT::default();
+    let (screen, dpi) = unsafe {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut work).cast(), 0);
+        (GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem())
+    };
+    fitting_height(screen, work.bottom - work.top, dpi)
+}
+
+// The window is centered without its title bar, so that and the taskbar count on both sides.
+fn fitting_height(screen: i32, work: i32, dpi: u32) -> f32 {
+    let title_bar = 40.;
+    ((2 * work - screen) as f32 * 96. / dpi as f32 - 2. * title_bar).clamp(560., 740.)
+}
+
 pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<()> {
     fs::create_dir_all(data_dir())?;
     let instance = fs::File::create(data_dir().join("picker.lock"))?;
@@ -597,7 +617,7 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
             .with_inner_size(if smoke && env::var_os("SAMARCHY_SMALL").is_some() {
                 [820., 560.]
             } else {
-                [1020., 740.]
+                [1020., height()]
             })
             .with_min_inner_size([820., 560.]),
         // Open where the loading card was.
@@ -616,4 +636,17 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         }),
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_stays_above_the_taskbar() {
+        assert_eq!(fitting_height(1080, 1032, 96), 740.);
+        assert_eq!(fitting_height(768, 720, 96), 592.);
+        assert_eq!(fitting_height(1080, 1020, 120), 688.);
+        assert_eq!(fitting_height(1080, 1008, 144), 560.);
+    }
 }

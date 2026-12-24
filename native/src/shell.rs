@@ -38,7 +38,7 @@ const BRIGHT: [&str; 8] = [
     "brightWhite",
 ];
 
-fn executable(name: &str) -> Option<PathBuf> {
+pub(crate) fn executable(name: &str) -> Option<PathBuf> {
     env::split_paths(&env::var_os("PATH")?)
         .filter(|p| p.is_absolute())
         .map(|p| p.join(name))
@@ -105,12 +105,9 @@ pub fn run(c: &Context, key: &str) -> Result<()> {
                 return Ok(());
             }
             if let Some(exe) = executable("btop.exe") {
-                btop(
-                    c,
-                    exe.canonicalize()?
-                        .parent()
-                        .context("Missing btop directory")?,
-                )?;
+                for dir in btop_dirs(&exe)? {
+                    btop(c, &dir)?;
+                }
             }
             Ok(())
         }
@@ -178,6 +175,7 @@ fn shell(c: &Context) -> Result<()> {
             r#"# >>> Samarchy {title} >>>
 try {{
   Set-PSReadLineOption -Colors @{{ {} }} -ErrorAction SilentlyContinue
+  if ($PSStyle) {{ $PSStyle.FileInfo.Directory = $PSStyle.Foreground.Blue + $PSStyle.Bold }}
   if (-not $env:STARSHIP_SHELL) {{
     function global:prompt {{
       $e = [char]27
@@ -234,31 +232,6 @@ try {{
     Ok(())
 }
 
-fn syntax(name: &str) -> &'static str {
-    match name {
-        "catppuccin" => "Catppuccin Mocha",
-        "catppuccin-latte" => "Catppuccin Latte",
-        "everforest" => "Solarized (dark)",
-        "flexoki-light" | "lupine" => "OneHalfLight",
-        "gruvbox" | "ristretto" => "gruvbox-dark",
-        "hackerman" => "DarkNeon",
-        "jade-horse" => "OneHalfDark",
-        "kanagawa" => "Monokai Extended",
-        "last-horizon" | "starship" => "1337",
-        "lumon" => "Coldark-Dark",
-        "matte-black" => "Monokai Extended Bright",
-        "miasma" => "zenburn",
-        "nord" => "Nord",
-        "retro-82" => "Sublime Snazzy",
-        "rose-pine" | "white" => "GitHub",
-        "anduril-bluechip" => "Visual Studio Dark+",
-        "ethereal" => "Dracula",
-        "solitude" => "ansi",
-        "vantablack" => "base16",
-        _ => "TwoDark",
-    }
-}
-
 fn owned(path: &Path, restore: bool) -> Result<bool> {
     if path.try_exists()? {
         if !marked(&read(path)?) {
@@ -293,9 +266,11 @@ fn extras(c: &Context) -> Result<()> {
     Ok(())
 }
 
+// "ansi" uses the terminal's own colors, so it fits every theme, light or dark.
+const SYNTAX: &str = "--theme=\"ansi\"";
+
 fn cli(c: &Context) -> Result<()> {
     let t = &c.t;
-    let syn = syntax(t["name"].as_str().unwrap_or_default());
     let bat = c.roaming.join("bat/config");
     let old = optional(&bat)?;
     let ours = marked(&old);
@@ -318,8 +293,7 @@ fn cli(c: &Context) -> Result<()> {
         } else if !ours {
             backup(&bat)?;
         }
-        let setting = format!("--theme=\"{syn}\"");
-        lines.push(&setting);
+        lines.push(SYNTAX);
         generated(&bat, &(lines.join("\r\n") + "\r\n"))?;
     }
     let mintty = c.home.join(".minttyrc");
@@ -348,12 +322,12 @@ fn cli(c: &Context) -> Result<()> {
     }
     if !c.test {
         environment(c)?;
-        delta(c, syn)?;
+        delta(c)?;
     }
     Ok(())
 }
 
-fn delta(c: &Context, syn: &str) -> Result<()> {
+fn delta(c: &Context) -> Result<()> {
     let path = c.home.join(".gitconfig");
     let saved = bak(&path);
     if !path.is_file() || (c.restore && !saved.is_file()) {
@@ -390,7 +364,7 @@ fn delta(c: &Context, syn: &str) -> Result<()> {
         get(&saved)?
     } else {
         backup(&path)?;
-        Some(syn.into())
+        Some("ansi".into())
     };
     if get(&path)? != next {
         let mut cmd = git(&path);
@@ -601,12 +575,9 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
     let theme = dir.join("samarchy.toml");
     let old = optional(&path)?;
     const IMPORT: &str = "import = [\"samarchy.toml\"] # Samarchy";
-    const OLD_IMPORT: &str = "import = [\"omarchy.toml\"] # Omarchy";
-    let strip_imports = Regex::new(&format!(
-        r"(?m)^(?:{}|{})\r?\n?",
-        regex::escape(IMPORT),
-        regex::escape(OLD_IMPORT)
-    ))?;
+    let strip_imports = Regex::new(
+        r#"(?m)^(?:general\.)?import = \["(?:samarchy.toml"\] # Samarchy|omarchy.toml"\] # Omarchy)\r?\n?"#,
+    )?;
     // The pre-rebrand import line and theme file are ours to remove.
     let legacy_theme = dir.join("omarchy.toml");
     if legacy_theme.is_file() && marked(&read(&legacy_theme)?) {
@@ -643,20 +614,43 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
             eprintln!("Alacritty: add \"samarchy.toml\" to your existing imports");
         } else {
             backup(&path)?;
-            write(path, format!("{IMPORT}\r\n{old}"))?;
+            // Alacritty wants it under general, and TOML allows only one [general].
+            let table = Regex::new(r"(?m)^\s*\[general\][^\r\n]*\r?\n?")?;
+            let next = if let Some(found) = table.find(&old) {
+                let (top, rest) = old.split_at(found.end());
+                format!("{}\r\n{IMPORT}\r\n{rest}", top.trim_end())
+            } else {
+                format!("general.{IMPORT}\r\n{old}")
+            };
+            write(path, next)?;
         }
     }
     Ok(())
 }
 
+/// btop reads the folder it was started from. With winget that is the folder of a link,
+/// not the one btop is in, so theme both.
+fn btop_dirs(exe: &Path) -> Result<Vec<PathBuf>> {
+    let folder = |p: &Path| {
+        p.parent()
+            .context("Missing btop directory")?
+            .canonicalize()
+            .map_err(anyhow::Error::from)
+    };
+    let mut dirs = vec![folder(exe)?, folder(&exe.canonicalize()?)?];
+    dirs.dedup();
+    Ok(dirs)
+}
+
 fn btop(c: &Context, dir: &Path) -> Result<()> {
     let path = dir.join("btop.conf");
-    if !path.is_file() {
+    // btop writes this when it's first closed, and fills in whatever is missing.
+    if c.restore && !path.is_file() {
         return Ok(());
     }
     let themes = dir.join("themes");
     let line = Regex::new(r"(?m)^color_theme[ \t]*=[^\r\n]*")?;
-    let old = read(&path)?;
+    let old = optional(&path)?;
     let next = if c.restore {
         let saved = optional(&bak(&path))?;
         line.find(&saved)
@@ -674,7 +668,10 @@ fn btop(c: &Context, dir: &Path) -> Result<()> {
         if c.preinstall {
             return Ok(());
         }
-        backup(&path)?;
+        // One we already changed isn't the user's original.
+        if !old.contains("\"samarchy-") {
+            backup(&path)?;
+        }
         format!("color_theme = \"samarchy-{name}\"")
     };
     if line.is_match(&old) {
@@ -742,6 +739,51 @@ fn opencode(c: &Context) -> Result<String> {
     Ok(serde_json::to_string_pretty(&doc)?)
 }
 
+/// Puts our theme in a settings file, or on restore the one that was there before.
+fn pick_theme(c: &Context, path: &Path, ours: Value) -> Result<()> {
+    let existing = path.try_exists()?;
+    let saved = bak(path);
+    let mut doc: Value = prefs(path)?;
+    let obj = doc
+        .as_object_mut()
+        .context("Settings must be a JSON object")?;
+    let next = if !c.restore {
+        if existing {
+            backup(path)?;
+        } else if !saved.try_exists()? {
+            // Record an absent theme before a second apply can back up our own selection.
+            write(&saved, "{}")?;
+        }
+        Some(ours)
+    } else if saved.try_exists()? {
+        prefs(saved)?.get("theme").cloned()
+    } else {
+        let name = |v: &Value| {
+            v["name"]
+                .as_str()
+                .or(v.as_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        obj.get("theme")
+            .filter(|v| {
+                let name = name(v);
+                let name = name.trim_start_matches("custom:");
+                !name.starts_with("samarchy") && !name.starts_with("omarchy")
+            })
+            .cloned()
+    };
+    if (c.restore && !existing) || obj.get("theme") == next.as_ref() {
+        return Ok(());
+    }
+    if let Some(theme) = next {
+        obj.insert("theme".into(), theme);
+    } else {
+        obj.remove("theme");
+    }
+    write(path, serde_json::to_vec_pretty(&doc)?)
+}
+
 fn assistant(c: &Context, key: &str) -> Result<()> {
     let claude = key == "claude";
     let dir = c.home.join(if claude {
@@ -790,53 +832,21 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             return Ok(());
         }
     }
-    let existing = path.try_exists()?;
-    let mut doc: Value = prefs(&path)?;
-    let obj = doc
-        .as_object_mut()
-        .context("Settings must be a JSON object")?;
-    let saved = bak(&path);
-    let next = if c.restore {
-        if saved.try_exists()? {
-            prefs(saved)?.get("theme").cloned()
-        } else if obj.get("theme").is_some_and(|v| {
-            if claude {
-                v == "custom:samarchy" || v == "custom:omarchy"
-            } else {
-                v["name"]
-                    .as_str()
-                    .is_some_and(|n| n.starts_with("samarchy-") || n.starts_with("omarchy-"))
-            }
-        }) {
-            None
-        } else {
-            obj.get("theme").cloned()
-        }
+    if claude {
+        pick_theme(c, &path, json!("custom:samarchy"))?;
     } else {
-        if existing {
-            backup(&path)?;
-        } else if !saved.try_exists()? {
-            // Record an absent theme before a second apply can back up our own selection.
-            write(&saved, "{}")?;
+        // OpenCode 2 copies the settings from tui.json when it has no cli.json yet, so let it.
+        let tui = dir.join("tui.json");
+        if path.try_exists()? || !tui.try_exists()? {
+            let mode = if c.t["windows"]["personalizeAppsLight"] == 1 {
+                "light"
+            } else {
+                "dark"
+            };
+            pick_theme(c, &path, json!({"name":name,"mode":mode}))?;
         }
-        let mode = if c.t["windows"]["personalizeAppsLight"] == 1 {
-            "light"
-        } else {
-            "dark"
-        };
-        Some(if claude {
-            json!("custom:samarchy")
-        } else {
-            json!({"name":name,"mode":mode})
-        })
-    };
-    if (!c.restore || existing) && obj.get("theme") != next.as_ref() {
-        if let Some(theme) = next {
-            obj.insert("theme".into(), theme);
-        } else {
-            obj.remove("theme");
-        }
-        write(&path, serde_json::to_vec_pretty(&doc)?)?;
+        // OpenCode 1 can't read our theme file, but this one follows the terminal's colors.
+        pick_theme(c, &tui, json!("system"))?;
     }
     if c.restore && claude {
         if file.is_file() && prefs(&file)?["name"] == "Samarchy" {
@@ -890,6 +900,8 @@ mod tests {
             run(&c, key)?;
         }
         assert_eq!(prefs(&claude)?["theme"], "custom:samarchy");
+        let tui = oc.with_file_name("tui.json");
+        assert_eq!(prefs(&tui)?["theme"], "system");
         let mut live = prefs(&oc)?;
         assert_eq!(live["theme"], json!({"name":"samarchy-nord","mode":"dark"}));
         live["model"] = json!("new");
@@ -897,6 +909,7 @@ mod tests {
         c.restore = true;
         run(&c, "claude")?;
         run(&c, "opencode")?;
+        assert_eq!(prefs(&tui)?, json!({}));
         assert_eq!(
             prefs(&oc)?,
             json!({"theme":{"name":"personal"},"model":"new"})
@@ -934,9 +947,13 @@ mod tests {
         assert_eq!(read(&profile)?.matches("# >>> Samarchy").count(), 1);
         assert_eq!(read(&sp)?.matches("[palettes.samarchy]").count(), 1);
         assert!(read(&sp)?.starts_with("palette = \"samarchy\""));
-        assert_eq!(read(&al)?.matches("samarchy.toml").count(), 1);
+        assert_eq!(
+            read(&al)?,
+            "general.import = [\"samarchy.toml\"] # Samarchy\r\n[window]\nopacity = 0.9\n"
+        );
+        assert!(read(&profile)?.contains("$PSStyle.FileInfo.Directory"));
         assert!(read(&wez)?.contains("brights = ["));
-        assert!(read(&bat)?.contains("--theme=\"Nord\""));
+        assert!(read(&bat)?.contains("--theme=\"ansi\""));
         assert!(read(&lazy)?.starts_with(MARK));
         c.restore = true;
         for key in keys {
@@ -986,6 +1003,22 @@ mod tests {
     }
 
     #[test]
+    fn btop_started_through_a_link_is_themed_there_too() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let real = tmp.path().join("package/btop4win.exe");
+        let link = tmp.path().join("links/btop.exe");
+        write(&real, "")?;
+        fs::create_dir(link.parent().unwrap())?;
+        assert_eq!(btop_dirs(&real)?.len(), 1);
+        // Making links needs Developer Mode or admin.
+        if std::os::windows::fs::symlink_file(&real, &link).is_ok() {
+            let dirs = btop_dirs(&link)?;
+            assert!(dirs[0].ends_with("links") && dirs[1].ends_with("package"));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn btop_preinstall_and_selective_restore() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let mut c = sandbox(dir.path())?;
@@ -1005,6 +1038,52 @@ mod tests {
         btop(&c, dir.path())?;
         assert_eq!(read(path)?, format!("{old}update_ms = 1000\n"));
         assert!(!dir.path().join("themes/samarchy-nord.theme").exists());
+        // installed, but never opened
+        let new = dir.path().join("new");
+        fs::create_dir_all(&new)?;
+        btop(&c, &new)?;
+        assert!(!new.join("btop.conf").exists());
+        c.restore = false;
+        for _ in 0..2 {
+            btop(&c, &new)?;
+        }
+        assert!(read(new.join("btop.conf"))?.starts_with("color_theme = \"samarchy-nord\""));
+        c.restore = true;
+        btop(&c, &new)?;
+        assert!(read(new.join("btop.conf"))?.starts_with("color_theme = \"Default\""));
+        Ok(())
+    }
+
+    #[test]
+    fn alacritty_import_goes_in_the_general_table_there_is() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut c = sandbox(dir.path())?;
+        let path = c.roaming.join("alacritty/alacritty.toml");
+        let ours = "import = [\"samarchy.toml\"] # Samarchy\r\n";
+        let raw = "[window]\r\nopacity = 0.9\r\n[general]\r\nlive_config_reload = true\r\n";
+        // what earlier versions wrote at the top
+        write(&path, format!("{ours}{raw}"))?;
+        for _ in 0..2 {
+            run(&c, "alacritty")?;
+            let want = raw.replace("[general]\r\n", &format!("[general]\r\n{ours}"));
+            assert_eq!(read(&path)?, want);
+        }
+        c.restore = true;
+        run(&c, "alacritty")?;
+        assert_eq!(read(&path)?, raw);
+        Ok(())
+    }
+
+    #[test]
+    fn opencode_2_still_gets_to_copy_the_old_settings() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let c = sandbox(dir.path())?;
+        let tui = c.home.join(".config/opencode/tui.json");
+        write(&tui, r#"{"theme":"nord","scroll_speed":3}"#)?;
+        run(&c, "opencode")?;
+        run(&c, "opencode")?;
+        assert_eq!(prefs(&tui)?, json!({"theme":"system","scroll_speed":3}));
+        assert!(!tui.with_file_name("cli.json").exists());
         Ok(())
     }
 

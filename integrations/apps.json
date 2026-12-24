@@ -67,8 +67,7 @@
   {
     "key": "notepadpp",
     "label": "Notepad++",
-    "restart": true,
-    "note": "Close Notepad++ for the first switch, and when going between light and dark.",
+    "note": "Closes and opens again to load the colors",
     "paths": [
       "APPDATA\\Notepad++\\config.xml"
     ]
@@ -92,7 +91,7 @@
   {
     "key": "edge",
     "label": "Edge",
-    "note": "Recolors open windows live. Windows asks for admin the first time only",
+    "note": "Follows Windows light and dark. Edge has no setting for its colors",
     "paths": [
       "LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Preferences"
     ]
@@ -216,10 +215,8 @@
   {
     "key": "nvim",
     "label": "Neovim",
-    "note": "LazyVim or vanilla Neovim (:colorscheme samarchy)",
-    "paths": [
-      "LOCALAPPDATA\\nvim"
-    ]
+    "note": "Loads the theme's plugin in LazyVim, or Samarchy's own colors",
+    "command": "nvim"
   },
   {
     "key": "extras",
@@ -230,7 +227,7 @@
     "key": "opencode",
     "label": "OpenCode",
     "restart": true,
-    "note": "Custom Samarchy theme per palette; updates live on next launch",
+    "note": "OpenCode 2 gets the full palette. OpenCode 1 follows your terminal colors",
     "command": "opencode"
   },
   {
@@ -314,7 +311,8 @@
   },
   {
     "key": "icons",
-    "label": "Desktop + folder icons"
+    "label": "Desktop + folder icons",
+    "note": "Folders change for every account on this PC. Windows asks for admin the first time only"
   },
   {
     "key": "spotify",

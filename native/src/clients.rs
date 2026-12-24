@@ -127,24 +127,33 @@ fn launcher(c: &Context, key: &str) -> Result<()> {
         None
     };
     let mut client = Client::new(if flow { &["Flow.Launcher.exe"] } else { &[] });
+    let theme = c.roaming.join("FlowLauncher/Themes/Samarchy.xaml");
+    if flow && !c.restore {
+        settings(&path)?;
+        let next = render(c, "flow.xaml.tpl")?;
+        if !theme.is_file() || read(&theme)? != next {
+            // Flow only reads the file when it starts.
+            if !c.test {
+                client.stop()?;
+            }
+            write(&theme, next)?;
+        }
+    }
     edit(c, &path, &mut client, |v| {
         if let Some(orig) = &old {
             reset(v, field, orig);
         } else if let Some(theme) = &fallback {
             v[field] = theme.clone();
         } else if !c.restore {
-            v[field] = if flow {
-                json!(
-                    c.t["flowLauncher"]["theme"]
-                        .as_str()
-                        .context("Missing Flow theme")?
-                )
-            } else {
-                json!(mode(c))
-            };
+            // PowerToys can follow Windows, which changes its open windows too.
+            v[field] = json!(if flow { "Samarchy" } else { "system" });
         }
         Ok(())
-    })
+    })?;
+    if flow && c.restore && theme.is_file() {
+        fs::remove_file(theme)?;
+    }
+    Ok(())
 }
 
 fn switch_list(
@@ -287,7 +296,8 @@ use windows_sys::Win32::{
     },
 };
 
-struct Client {
+/// Apps closed for a change, which open again once this is dropped.
+pub struct Client {
     names: &'static [&'static str],
     reopen: BTreeSet<PathBuf>,
 }
@@ -326,6 +336,11 @@ impl Client {
         self.names.iter().any(|n| n.eq_ignore_ascii_case(name))
     }
 
+    /// These hold unsaved work, so they get the same close request as their X button.
+    fn gentle(&self) -> bool {
+        self.matches("Obsidian.exe") || self.matches("notepad++.exe")
+    }
+
     fn running(&self) -> Result<Vec<Process>> {
         let mut found = Vec::new();
         // Keep the handles through shutdown so a recycled PID can't target another app.
@@ -350,7 +365,7 @@ impl Client {
                     && session(pid)? == current
                 {
                     let mut rights = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
-                    if !self.matches("qbittorrent.exe") && !self.matches("Obsidian.exe") {
+                    if !self.matches("qbittorrent.exe") && !self.gentle() {
                         rights |= PROCESS_TERMINATE;
                     }
                     let raw = OpenProcess(rights, 0, pid);
@@ -393,7 +408,7 @@ impl Client {
         if processes.is_empty() {
             return Ok(false);
         }
-        let gentle = self.matches("Obsidian.exe");
+        let gentle = self.gentle();
         if gentle {
             unsafe extern "system" fn close(hwnd: HWND, data: LPARAM) -> i32 {
                 unsafe {
@@ -413,7 +428,9 @@ impl Client {
             for p in &processes {
                 let h = p.handle.as_raw_handle();
                 unsafe {
-                    if TerminateProcess(h, 0) == 0 && WaitForSingleObject(h, 0) != WAIT_OBJECT_0 {
+                    // Helper processes can already be on their way out with the first one.
+                    if TerminateProcess(h, 0) == 0 && WaitForSingleObject(h, 5000) != WAIT_OBJECT_0
+                    {
                         bail!("Could not close {}", p.exe.display());
                     }
                 }
@@ -444,7 +461,12 @@ impl Client {
 impl Drop for Client {
     fn drop(&mut self) {
         for exe in &self.reopen {
-            if let Err(err) = std::process::Command::new(exe).spawn() {
+            // Its own log lines would end up in ours.
+            let opened = std::process::Command::new(exe)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            if let Err(err) = opened {
                 eprintln!("Unable to reopen {}: {err}", exe.display());
             }
         }
@@ -494,7 +516,15 @@ fn qb_ini(ini: &str, path: &str) -> String {
     }
 }
 
-pub fn is_open(c: &Context, exe: &'static [&'static str]) -> Result<bool> {
+pub fn close(c: &Context, names: &'static [&'static str]) -> Result<Client> {
+    let mut client = Client::new(names);
+    if !c.test {
+        client.stop()?;
+    }
+    Ok(client)
+}
+
+fn is_open(c: &Context, exe: &'static [&'static str]) -> Result<bool> {
     Ok(!c.test && !Client::new(exe).running()?.is_empty())
 }
 
@@ -736,6 +766,9 @@ fn discord_css(t: &Value) -> Result<String> {
     css.push_str(r#"  --brand-500: var(--samarchy-accent); --brand-560: var(--samarchy-accent); --brand-experiment: var(--samarchy-accent); --brand-experiment-560: var(--samarchy-accent);
   --text-normal: var(--samarchy-fg); --text-default: var(--samarchy-fg); --text-muted: var(--samarchy-muted); --header-primary: var(--samarchy-fg); --header-secondary: var(--samarchy-muted);
   --interactive-normal: var(--samarchy-fg); --interactive-active: var(--samarchy-accent); --text-link: var(--samarchy-accent);
+  --text-strong: var(--samarchy-fg) !important; --text-subtle: var(--samarchy-fg) !important; --channels-default: var(--samarchy-fg) !important; --icon-strong: var(--samarchy-fg) !important; --icon-default: var(--samarchy-fg) !important; --icon-subtle: var(--samarchy-fg) !important; --icon-muted: var(--samarchy-muted) !important;
+  --input-background-default: var(--samarchy-bg-dark) !important; --input-text-default: var(--samarchy-fg) !important; --input-placeholder-text-default: var(--samarchy-muted) !important; --chat-background-default: var(--samarchy-bg-dark) !important; --channel-text-area-placeholder: var(--samarchy-muted) !important;
+  --background-surface-high: var(--samarchy-bg) !important; --background-surface-higher: var(--samarchy-bg) !important; --background-surface-highest: var(--samarchy-bg-dark) !important; --card-background-default: var(--samarchy-bg-dark) !important; --background-code: var(--samarchy-bg-dark) !important;
   --samarchy-hover: color-mix(in oklab, var(--samarchy-accent) 14%, transparent); --samarchy-active: color-mix(in oklab, var(--samarchy-accent) 24%, transparent); --samarchy-highlight: color-mix(in oklab, var(--samarchy-accent) 20%, transparent); --samarchy-mention: color-mix(in oklab, var(--samarchy-accent) 30%, transparent);
   --background-modifier-selected: var(--samarchy-active) !important; --background-modifier-hover: var(--samarchy-hover) !important; --background-modifier-active: var(--samarchy-active) !important;
   --mention-background: var(--samarchy-mention) !important; --mention-foreground: var(--samarchy-fg) !important;
@@ -910,7 +943,7 @@ mod tests {
             t: json!({"name":"demo","displayName":"Demo","background":"#ff0080","backgroundDark":"#100010",
                 "foreground":"#fffffe","foregroundBright":"#ffffff","muted":"#000000","brightBlack":"#000000",
                 "accent":"#00ffff","selectionBackground":"#acacac","selectionForeground":"#fffaaa",
-                "windows":{"personalizeAppsLight":1},"flowLauncher":{"theme":"Win11Light"},"extra":{"border":"#123456"}}),
+                "windows":{"personalizeAppsLight":1},"extra":{"border":"#123456"}}),
             restore: false,
             test: true,
             preinstall: false,
@@ -1054,7 +1087,12 @@ mod tests {
     fn launchers_preserve_invalid_files_and_restore_original_themes() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut c = fixture(tmp.path());
+        c.root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .into();
         let flow = c.roaming.join("FlowLauncher/Settings/Settings.json");
+        let theme = c.roaming.join("FlowLauncher/Themes/Samarchy.xaml");
         let toys = c.local.join("Microsoft/PowerToys/settings.json");
         write(&flow, "[")?;
         write(&toys, " ")?;
@@ -1063,19 +1101,21 @@ mod tests {
         assert_eq!(read(&flow)?, "[");
         assert_eq!(read(&toys)?, " ");
         write(&flow, r#"{"Theme":"custom"}"#)?;
-        let original = r#"{"theme":"system", "startup":false}"#;
+        let original = r#"{"theme":"dark", "startup":false}"#;
         write(&toys, original)?;
         for _ in 0..2 {
             run(&c, "flow")?;
             run(&c, "powertoys")?;
         }
-        assert_eq!(settings(&flow)?["Theme"], "Win11Light");
-        assert_eq!(settings(&toys)?["theme"], "light");
-        write(&flow, r#"{"Theme":"Win11Light","other":true}"#)?;
+        assert_eq!(settings(&flow)?["Theme"], "Samarchy");
+        assert!(read(&theme)?.contains("Value=\"#ff0080\"") && !read(&theme)?.contains("{{"));
+        assert_eq!(settings(&toys)?["theme"], "system");
+        write(&flow, r#"{"Theme":"Samarchy","other":true}"#)?;
         c.restore = true;
         run(&c, "flow")?;
         run(&c, "powertoys")?;
         assert_eq!(settings(&flow)?, json!({"Theme":"custom","other":true}));
+        assert!(!theme.exists());
         assert_eq!(read(toys)?, original);
         Ok(())
     }

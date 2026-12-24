@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.0.7
+
+Every app Samarchy themes that installs without an account was opened on a clean PC, changed from dark to light, closed, reopened and restored. This is what that found:
+
+- **Folder icons** change on Windows 11 again. They now apply to everyone on the PC, so Windows asks for admin once.
+- **Neovim** loads the theme by itself. You no longer need to add `:colorscheme samarchy`.
+- **OpenCode** 1 and 2 both follow the theme.
+- **Flow Launcher** gets the theme's real colors in place of its closest built-in theme.
+- **PowerToys** and **Edge** follow Windows light and dark. Edge ignores browser color settings, so Samarchy no longer adds one.
+- **Discord** text, menus and text boxes are readable on light themes when Discord itself is set to dark.
+- **Firefox, LibreWolf, Waterfox, Floorp, Zen and Thunderbird** keep the theme when they were open while you applied it.
+- **Notepad++** closes and reopens by itself, so the theme sticks.
+- **Alacritty** no longer warns about an old setting name.
+- **btop** installed with winget gets the theme. It was going to a folder btop never reads.
+- **Sublime Text** and **Zed** go back to their own colors after Restore when they had no settings file before.
+- Code comments are dimmer than the rest of the text in every theme.
+
+Installing on a new PC:
+
+- Setup and **Update** wait up to 10 seconds for a file that antivirus is still checking. They used to give up at once with "Update rolled back".
+- If a file stays blocked, the message says to allow Samarchy in your antivirus.
+- The window fits above the taskbar on small screens, where it used to cover **Apply theme**.
+- A crash is saved in `%LOCALAPPDATA%\Samarchy\error.log`.
+- Windows and antivirus now show the app's name and where it comes from.
+
 ## 3.0.6
 
 - Samarchy looks for an update as soon as it opens. When there is one, the button turns blue and says **Update found**.

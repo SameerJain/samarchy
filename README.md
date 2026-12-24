@@ -11,7 +11,9 @@ Choose from **134 themes and 226 wallpapers**, or import a theme from GitHub.
 **[Download the Windows x64 installer](https://github.com/SameerJain/samarchy/releases/latest/download/Samarchy-Setup.exe)** · [Release notes](https://github.com/SameerJain/samarchy/releases/latest)
 
 Open the installer to launch the picker. No admin rights required. The installer
-is unsigned, so Windows may show a SmartScreen warning.
+is unsigned, so Windows may show a SmartScreen warning, and antivirus like Norton
+may block it. If yours does, allow Samarchy in it and run the installer again. To
+check your download first, compare it with the `.sha256` file on the release page.
 
 ## What is Samarchy?
 
@@ -37,7 +39,7 @@ services, no background patcher) that does three things:
    current settings (`factory/baseline.json` plus a `.bak-samarchy` copy next
    to every file it edits). **Undo last change** reverts the last apply, and
    **Restore originals** puts your pre-Samarchy setup back. Apps that keep
-   their settings in memory (Flow Launcher, Obsidian, Discord) are stopped
+   their settings in memory (Flow Launcher, Obsidian, Discord, Notepad++) are stopped
    before writing and restarted after — never force-written while open.
 
 The goal is boring reliability: preview a theme, click **Apply theme**, and
@@ -100,10 +102,8 @@ rename: Setup closes the old app, moves the install folder and your settings
 (favorites, history, picker choices) to the new names, and removes the old
 Start menu / uninstall entries. If you updated from 2.x to 3.0.0 or 3.0.1 with
 **Update** and later updates fail, run Setup once. Backups named `.bak-omarchy` from 2.x are
-still honored by Restore. Three one-word config changes if you themed these
-by hand before: WezTerm `config.color_scheme = 'Samarchy'`, Neovim
-`:colorscheme samarchy`, and Alacritty imports `samarchy.toml` (the old
-`omarchy.toml` import is removed for you).
+still honored by Restore. If you set WezTerm up by hand before, change its line
+to `config.color_scheme = 'Samarchy'`.
 
 ## Credits
 

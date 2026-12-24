@@ -105,8 +105,31 @@ fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
         if new_prefs != old_prefs {
             write(prefs, new_prefs)?;
         }
+        keep_stylesheets_on(c, &profile.join("user.js"))?;
     }
     Ok(())
+}
+
+/// An open browser saves over prefs.js when it closes, but only ever reads user.js.
+fn keep_stylesheets_on(c: &Context, path: &Path) -> Result<()> {
+    let ours = format!("{ENABLE} // Samarchy");
+    let old = if path.try_exists()? {
+        read(path)?
+    } else {
+        String::new()
+    };
+    let mut next = old.replace(&format!("{ours}\r\n"), "");
+    if !c.restore {
+        append(&mut next, &ours);
+    }
+    if next == old {
+        return Ok(());
+    }
+    if next.is_empty() {
+        fs::remove_file(path)?;
+        return Ok(());
+    }
+    write(path, next)
 }
 
 fn mozilla_profiles(c: &Context, root: &Path) -> Result<BTreeSet<PathBuf>> {
@@ -747,6 +770,8 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
         if key != "browsers" && key != app {
             continue;
         }
+        // Edge ignores these policies and follows Windows, so only take ours out.
+        let clear = c.restore || app == "edge";
         let dirs: &[&Path] = match app {
             "edge" => &[&x86, &pf],
             "chromium" => &[&c.local, &pf],
@@ -759,7 +784,7 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => return Err(e.into()),
         };
-        if existing.is_none() && (c.restore || exe.is_none()) {
+        if existing.is_none() && (clear || exe.is_none()) {
             continue;
         }
         let values = [
@@ -768,7 +793,7 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
         ];
         if existing.is_some_and(|k| {
             values.iter().all(|(name, v)| {
-                if c.restore {
+                if clear {
                     k.get_raw_value(name)
                         .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
                 } else {
@@ -793,7 +818,7 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
             other => other?,
         };
         for (name, v) in values {
-            if c.restore {
+            if clear {
                 if let Err(e) = policy.delete_value(name)
                     && e.kind() != io::ErrorKind::NotFound
                 {
@@ -819,10 +844,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 // Without the startup hook, relaunching the executable would start another tray.
 static SETUP_REGISTERED: AtomicBool = AtomicBool::new(false);
 
-fn request_access(app: &str) -> Result<()> {
+pub(crate) fn request_access(app: &str) -> Result<()> {
     ensure!(
         SETUP_REGISTERED.load(Ordering::Relaxed),
-        "Browser policy needs elevation. Call web::browser_setup(&args) before CLI dispatch."
+        "This needs admin. Call web::admin_setup(&args) before CLI dispatch."
     );
     use windows_sys::Win32::UI::Shell::{
         SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
@@ -832,7 +857,7 @@ fn request_access(app: &str) -> Result<()> {
         .encode_wide()
         .chain([0])
         .collect();
-    let args: Vec<_> = format!("--browser-setup {app} {}\0", std::process::id())
+    let args: Vec<_> = format!("--admin-setup {app} {}\0", std::process::id())
         .encode_utf16()
         .collect();
     let mut info = SHELLEXECUTEINFOW {
@@ -847,26 +872,30 @@ fn request_access(app: &str) -> Result<()> {
         if ShellExecuteExW(&mut info) == 0 {
             return Err(io::Error::last_os_error().into());
         }
-        ensure!(!info.hProcess.is_null(), "Could not start browser setup");
+        ensure!(!info.hProcess.is_null(), "Could not ask for admin");
         let result = WaitForSingleObject(info.hProcess, INFINITE);
         CloseHandle(info.hProcess);
-        ensure!(result == WAIT_OBJECT_0, "Browser setup failed");
+        ensure!(result == WAIT_OBJECT_0, "Admin setup failed");
     }
     Ok(())
 }
 
 // Call before normal CLI dispatch. Never accept an arbitrary registry path.
-pub fn browser_setup(args: &[String]) -> Result<bool> {
+pub fn admin_setup(args: &[String]) -> Result<bool> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::Security::{Authorization::*, *};
-    if args.first().is_none_or(|s| s != "--browser-setup") {
+    if args.first().is_none_or(|s| s != "--admin-setup") {
         SETUP_REGISTERED.store(true, Ordering::Relaxed);
         return Ok(false);
     }
     ensure!(
         args.len() == 3 && env::var_os("SAMARCHY_TEST").is_none(),
-        "Invalid browser setup"
+        "Invalid admin setup"
     );
+    if let "icons-on" | "icons-off" = args[1].as_str() {
+        crate::desktop::set_folder_icon(args[1] == "icons-on")?;
+        return Ok(true);
+    }
     let (_, path, _) = BROWSERS
         .into_iter()
         .find(|(app, _, _)| *app == args[1])
@@ -991,6 +1020,8 @@ mod tests {
             let css = root.join("Profiles/a/chrome/userChrome.css");
             let prefs = root.join("Profiles/a/prefs.js");
             let second = root.join("Profiles/b/prefs.js");
+            let user = root.join("Profiles/a/user.js");
+            let new_user = root.join("Profiles/b/user.js");
             let old = ENABLE.replace("true", "false");
             write(
                 root.join("profiles.ini"),
@@ -1002,6 +1033,7 @@ mod tests {
             write(&prefs, &old)?;
             write(&css, "/* mine */")?;
             write(&second, "// original")?;
+            write(&user, format!("{old}\n"))?;
             c.restore = false;
             run(&c, key)?;
             let first = read(&css)?;
@@ -1011,6 +1043,9 @@ mod tests {
             assert!(first.contains("--samarchy-accent: #0102fe"));
             assert_eq!(read(&prefs)?, ENABLE);
             assert!(read(&second)?.contains(ENABLE));
+            // Firefox goes by the last line, so ours has to follow the user's own.
+            assert_eq!(read(&user)?, format!("{old}\n{ENABLE} // Samarchy\r\n"));
+            assert!(new_user.is_file());
             write(&css, format!("{first}/* later */"))?;
             write(&prefs, format!("{ENABLE}\n// later"))?;
             c.restore = true;
@@ -1018,6 +1053,8 @@ mod tests {
             assert_eq!(read(css)?, "/* mine */\r\n/* later */");
             assert_eq!(read(prefs)?, format!("{old}\n// later"));
             assert_eq!(read(second)?, "// original");
+            assert_eq!(read(user)?, format!("{old}\n"));
+            assert!(!new_user.exists());
             assert!(!root.join("missing").exists());
         }
         Ok(())

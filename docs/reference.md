@@ -51,17 +51,17 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   It crops the edges when the image and screen have different aspect ratios.
   If a theme has several backgrounds, Samarchy assigns one per monitor via `IDesktopWallpaper`. The set and order match upstream [omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds); where we had the same picture at a higher resolution we kept ours. Some are `.webp`. Windows 11 shows them directly, and Windows 10 gets a PNG copy. `-Wallpaper <path|keep>` overrides.
 - **Notepad++** — `Samarchy.xml`, your own style list recolored so every language
-  stays covered, plus custom dark mode colors for the window. Notepad++ saves its
-  settings on exit, so close it before the first switch, before going between a
-  light and a dark theme, and before restoring. Needs version 8 or newer.
+  stays covered, plus custom dark mode colors for the window. Notepad++ only
+  reads its colors when it starts, so Samarchy closes it the normal way and opens
+  it again with your tabs. Needs version 8 or newer.
 - **Sublime Text** — a `Samarchy.sublime-color-scheme` in `Packages/User`,
   selected in your preferences. Changes show at once.
 - **Zed** — a `Samarchy` theme file, selected in `settings.json`. Changes show at once.
 - **OBS Studio** — a `Samarchy` theme built on OBS's own Yami. OBS reads it at
   startup, and has to be closed for the first switch and for restoring.
-- **Flow Launcher** — `Win11Dark`/`Win11Light` to match (stopped first so it
-  can't revert the write, then restarted).
-- **PowerToys** — theme locked to dark/light/system to match (was `system`).
+- **Flow Launcher** — a `Samarchy` theme file in the palette's own colors, based on
+  Flow's Win11Light (stopped first so it can't revert the write, then restarted).
+- **PowerToys** — set to follow Windows, so its open windows change with it.
 - **PowerShell (5.1 + 7, incl. VS Code integrated)** — PSReadLine colors + prompt
   in theme green/accent. Idempotent block marked `# >>> Samarchy`. Windows
   blocks PowerShell 5.1 scripts by default, so Samarchy skips 5.1 until you run
@@ -70,22 +70,25 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   vault from upstream Omarchy's official `obsidian.css.tpl` template and enabled
   automatically; base theme flips dark/light with the palette. Stopped first so
   it can't revert the write, then relaunched.
-- **Browsers** — Chrome, Chromium, Edge and Brave get the theme's browser color,
+- **Browsers** — Chrome, Chromium and Brave get the theme's browser color,
   the way upstream Omarchy sets it: the `BrowserThemeColor` policy (theme's
   `chromium.theme`, else background) plus `BrowserColorScheme = device`, so
   dark/light follows Windows. Open browsers reload it at once
   (`--refresh-platform-policy`). `HKCU\SOFTWARE\Policies` is admin-owned, so
   the first apply asks Windows for admin once to let you write those keys;
-  later switches never prompt.
+  later switches never prompt. **Edge** ignores that policy, so it only follows
+  Windows light and dark.
 - **Zen Browser** — writes a backed-up `userChrome.css` block that themes Zen's
   sidebars, tab list, URL bar, toolbar, selection, and status panel. Restart
   Zen after applying so Firefox chrome reloads the stylesheet.
 - **Firefox, LibreWolf, Waterfox, Floorp and Thunderbird** — same backed-up `userChrome.css` block as Zen,
-  for every profile. Restart them after applying.
+  for every profile. Restart them after applying. The setting that lets them read it
+  goes in `user.js` too, so a browser that's open while you apply can't undo it.
 - **Alacritty** — writes `samarchy.toml` next to `alacritty.toml` and adds an
-  `import` line (or asks you to add it if you already import other files).
+  `import` line under `general` (or asks you to add it if you already import other files).
 - **WezTerm** — writes a `Samarchy` color scheme to `~/.config/wezterm/colors`.
   Set `config.color_scheme = 'Samarchy'` once; later applies update it live.
+  Restore leaves this scheme alone, since your own config names it. Delete that line to go back.
 - **Discord** — Discord's own Nitro client themes are saved on your account,
   so no app can set them locally. With Vencord (or Vesktop/Equicord), the
   built-in **ClientTheme** plugin, Vencord's recreation of that Nitro feature,
@@ -110,21 +113,25 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **Console** — classic `cmd`/PS 5.1 palette slots recolored (slots 0/7 take
   background/foreground so text stays readable).
 - **Desktop + folder icons** — generated per-theme folder/Recycle Bin/This PC icons.
+  Windows 11 only reads the folder icon from a machine-wide setting, so it asks for admin
+  the first time and once more on `-Restore`, and every account on the PC sees the icon. The
+  setting points at `%ProgramData%\Samarchy\folder.ico`, and switching themes swaps that file.
 - **lazygit** — generated theme from the palette. **btop** — the theme's own
   `btop.theme` per theme; themes without one get upstream Omarchy's btop template filled
   from the palette.
-- **bat + delta** — closest bundled syntax theme per theme (verified
-  names). Restore only puts the theme setting back; the rest of the config stays.
+- **bat + delta** — their `ansi` syntax theme, which uses your terminal's own
+  colors, so it fits every theme. Restore only puts the theme setting back; the rest of the config stays.
 - **fzf + eza** — `FZF_DEFAULT_OPTS` / `EZA_COLORS` generated from the palette.
 - **mintty (Git Bash)** — `~/.minttyrc` palette generated (only if you had none).
 - **Neovim** — for a LazyVim config, drops the theme's own `neovim.lua` plugin
-  spec into `lua\plugins\samarchy-theme.lua` (themes that have their own spec);
-  for a plain vanilla config (no `lua\plugins`), writes a `colors\samarchy.vim`
-  colorscheme generated from the palette, set with `:colorscheme samarchy`.
-- **OpenCode TUI** — a custom Samarchy V2 theme per palette is generated
+  spec into `lua\plugins\samarchy-theme.lua`. Without LazyVim, or when the theme
+  has no spec, it writes a `colors\samarchy.vim` colorscheme from the palette and a
+  `plugin\samarchy.vim` that loads it. Files you wrote under those names are left alone.
+- **OpenCode** — version 2 gets a custom Samarchy theme per palette
   (`~/.config/opencode/themes/samarchy-<theme>.json`, hue steps derived from
   the palette) and selected in `cli.json` (`theme.name` + light/dark mode).
-  Restore only puts the theme setting back.
+  Version 1 can't read that format, so its `tui.json` gets OpenCode's `system` theme,
+  which uses your terminal's colors. Restore only puts the theme settings back.
 - **Claude Code** — a custom theme rendered from the palette
   (`~/.claude/themes/samarchy.json`, `theme: custom:samarchy`); running sessions
   hot-reload it when the file changes.
@@ -162,11 +169,11 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 ## Honest limits (Windows, not Linux)
 No full File Explorer theming, native context-menu theming, or Hyprland-style
 animations without hacky system patchers — not doing that to your PC. Apps
-that hold settings in memory (Flow, Obsidian, Discord) are stopped first,
+that hold settings in memory (Flow, Obsidian, Discord, Notepad++) are stopped first,
 never force-written while open. The browser color is a browser policy, so
 Chrome shows "Managed by your organization" while it's set (`-Restore` removes
 it). Zen and Firefox only read `userChrome.css` at startup, so they need a
-restart (**Apply + restart** does it).
+restart.
 
 ## Not auto-modified (by design)
 Notion, Slack, WhatsApp, Zoom and Steam have no supported local theme file; Slack's sidebar colors are a

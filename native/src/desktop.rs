@@ -517,9 +517,69 @@ fn theme_icons(root: &Path, name: &str) -> [PathBuf; 3] {
         .map(|kind| root.join("icons").join(format!("{name}-{kind}.ico")))
 }
 
+// Windows 11 only reads the folder icon from the machine's settings. Every account shares those,
+// so the file has to be somewhere they can all read.
+const FOLDER: &str = r"%ProgramData%\Samarchy\folder.ico";
+const FOLDER_BEFORE: &str = "Before Samarchy";
+
+/// Points Windows at our folder icon, or back at the one from before. Needs admin.
+pub fn set_folder_icon(on: bool) -> Result<()> {
+    let key = RegKey::predef(HKEY_LOCAL_MACHINE).create_subkey(SHELL)?.0;
+    let ours = raw_value(&json!({"expand": FOLDER}))?.context("Missing folder icon")?;
+    if on {
+        if let Some(old) = optional(key.get_raw_value("3"))?.filter(|v| *v != ours) {
+            key.set_raw_value(FOLDER_BEFORE, &old)?;
+        }
+        key.set_raw_value("3", &ours)?;
+    } else if let Some(old) = optional(key.get_raw_value(FOLDER_BEFORE))? {
+        key.set_raw_value("3", &old)?;
+        key.delete_value(FOLDER_BEFORE)?;
+    } else {
+        key.delete_value("3")?;
+    }
+    Ok(())
+}
+
+/// Windows asks for admin once. After that, a new theme only swaps the file.
+fn folder_icon(icon: Option<&Path>) -> Result<bool> {
+    let data = std::env::var_os("ProgramData").context("Missing ProgramData")?;
+    let file = PathBuf::from(data).join(r"Samarchy\folder.ico");
+    let ours = || -> Result<bool> {
+        let key = optional(RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(SHELL))?;
+        Ok(key.is_some_and(|k| k.get_value("3").is_ok_and(|v: String| v == FOLDER)))
+    };
+    let had = ours()?;
+    let mut changed = had != icon.is_some();
+    if let Some(icon) = icon {
+        let new = std::fs::read(icon)?;
+        if !file.is_file() || std::fs::read(&file)? != new {
+            std::fs::create_dir_all(file.parent().unwrap())?;
+            std::fs::write(&file, new)?;
+            changed = true;
+        }
+    }
+    if had != icon.is_some() {
+        if cfg!(test) {
+            set_folder_icon(!had)?;
+        } else {
+            crate::web::request_access(if had { "icons-off" } else { "icons-on" })?;
+        }
+        ensure!(
+            ours()? != had,
+            "Windows didn't let Samarchy change the folder icon"
+        );
+    }
+    // Folders show as blank pages when the setting points at a missing file, so this goes last.
+    if icon.is_none() && file.is_file() {
+        std::fs::remove_file(file)?;
+    }
+    Ok(changed)
+}
+
 fn icons(c: &Context, b: &Value) -> Result<()> {
     let original = &b["icons"];
-    let (folder, pc, empty, full) = if c.restore {
+    let mut themed = None;
+    let (pc, empty, full) = if c.restore {
         ensure!(
             ["thisPC", "recycleEmpty", "recycleFull"]
                 .iter()
@@ -527,7 +587,6 @@ fn icons(c: &Context, b: &Value) -> Result<()> {
             "Missing icon baseline"
         );
         (
-            original["folder"].clone(),
             original["thisPC"].clone(),
             original["recycleEmpty"].clone(),
             original["recycleFull"].clone(),
@@ -543,12 +602,9 @@ fn icons(c: &Context, b: &Value) -> Result<()> {
             "Missing recycle bin icon for {name}"
         );
         let indexed = |p: &Path| json!(format!("{},0", p.display()));
-        (
-            json!(folder),
-            indexed(&folder),
-            indexed(&empty),
-            indexed(&full),
-        )
+        let icons = (indexed(&folder), indexed(&empty), indexed(&full));
+        themed = Some(folder);
+        icons
     };
     let current = get(BIN, "")?;
     let is_full = !current.is_null() && current == get(BIN, "full")?;
@@ -560,8 +616,9 @@ fn icons(c: &Context, b: &Value) -> Result<()> {
             default = saved
         }
     }
-    let mut changed = set(SHELL, "3", &folder)?;
-    if c.restore && b["shellIconsPresent"] == false && folder.is_null() {
+    // Older versions set the folder icon here, where Windows 11 ignores it.
+    let mut changed = set(SHELL, "3", &original["folder"])?;
+    if b["shellIconsPresent"] == false && original["folder"].is_null() {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         if let Some(key) = optional(hkcu.open_subkey(SHELL))? {
             let info = key.query_info()?;
@@ -574,12 +631,13 @@ fn icons(c: &Context, b: &Value) -> Result<()> {
     changed |= set(BIN, "empty", &empty)?;
     changed |= set(BIN, "full", &full)?;
     changed |= set(BIN, "", default)?;
-    if changed {
+    let folder = folder_icon(themed.as_deref());
+    if changed || folder.as_ref().is_ok_and(|&changed| changed) {
         unsafe {
             SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, null(), null());
         }
     }
-    Ok(())
+    folder.map(|_| ())
 }
 
 fn console(t: &Value) -> Result<Value> {

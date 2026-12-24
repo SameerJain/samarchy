@@ -4,10 +4,10 @@ use crate::{
     palette::{blend, rgb},
     read, write,
 };
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use regex::{Captures, Regex};
 use serde_json::Value;
-use std::fs;
+use std::{fs, path::Path};
 
 const FILE: &str = "Samarchy.xml";
 
@@ -19,48 +19,49 @@ pub fn run(c: &Context) -> Result<()> {
     if c.preinstall || !config.is_file() || !styles.is_file() {
         return Ok(());
     }
-    if !c.restore {
-        write(&theme, recolor(&c.t, &read(styles)?)?)?;
-    }
-    let raw = read(&config)?;
-    let dark_mode = Regex::new(r#"<GUIConfig name="DarkMode"[^>]*>"#)?;
-    // Versions before 8.0 have no such setting and can't follow a theme.
-    let Some(current) = dark_mode.find(&raw) else {
+    // Versions before 8.0 have no dark mode setting and can't follow a theme.
+    let Some(next) = with_mode(c, &read(&config)?, &config)? else {
         return Ok(());
     };
-    let wanted = if !c.restore {
-        themed(&c.t, current.as_str())
-    } else if current.as_str().contains(FILE) {
-        let saved = original(&config)?.unwrap_or_default();
-        let saved = dark_mode.find(&saved).context("No Notepad++ backup")?;
-        saved.as_str().to_owned()
+    let colors = if c.restore {
+        None
     } else {
-        current.as_str().to_owned()
+        Some(recolor(&c.t, &read(styles)?)?)
     };
-    if wanted != current.as_str() {
-        // It saves its settings on exit, which would undo a change made while it is open.
-        if clients::is_open(c, &["notepad++.exe"])? {
-            ensure!(
-                !c.restore && same_mode(current.as_str(), &wanted),
-                "Close Notepad++ and retry"
-            );
-            return Ok(());
-        }
-        backup(&config)?;
-        let mut next = raw.clone();
-        next.replace_range(current.range(), &wanted);
-        write(&config, next)?;
+    let current = theme.is_file().then(|| read(&theme)).transpose()?;
+    if colors == current && next == read(&config)? {
+        return Ok(());
     }
-    if c.restore && theme.is_file() {
+    // It reads its colors at startup and saves its settings on exit, so it has to be closed.
+    let _reopens = clients::close(c, &["notepad++.exe"])?;
+    let next = with_mode(c, &read(&config)?, &config)?.context("No dark mode setting")?;
+    backup(&config)?;
+    write(&config, next)?;
+    if let Some(colors) = colors {
+        write(theme, colors)?;
+    } else if current.is_some() {
         fs::remove_file(theme)?;
     }
     Ok(())
 }
 
-/// Only the window shades differ, so the new text colors still load on the next start.
-fn same_mode(current: &str, wanted: &str) -> bool {
-    let enabled = |tag: &str| tag.contains(r#" enable="yes""#);
-    current.contains(FILE) && enabled(current) == enabled(wanted)
+fn with_mode(c: &Context, raw: &str, config: &Path) -> Result<Option<String>> {
+    let dark_mode = Regex::new(r#"<GUIConfig name="DarkMode"[^>]*>"#)?;
+    let Some(current) = dark_mode.find(raw) else {
+        return Ok(None);
+    };
+    let wanted = if !c.restore {
+        themed(&c.t, current.as_str())
+    } else if current.as_str().contains(FILE) {
+        let saved = original(config)?.unwrap_or_default();
+        let saved = dark_mode.find(&saved).context("No Notepad++ backup")?;
+        saved.as_str().to_owned()
+    } else {
+        current.as_str().to_owned()
+    };
+    let mut next = raw.to_owned();
+    next.replace_range(current.range(), &wanted);
+    Ok(Some(next))
 }
 
 fn set_attribute(tag: &mut String, name: &str, value: &str) {
@@ -171,6 +172,8 @@ fn window_colors(style: &str) -> Option<(&'static str, &'static str)> {
             return Some(("selectionForeground", "selectionBackground"));
         }
         "INACTIVE TABS" => return Some(("muted", "backgroundDark")),
+        // drawn as a checkerboard of its two colors
+        "FOLD MARGIN" => return Some(("background", "background")),
         "CARET COLOUR" | "MULTI-EDIT CARETS COLOR" => "cursor",
         "BRACE HIGHLIGHT STYLE"
         | "FOLD ACTIVE"
@@ -185,7 +188,6 @@ fn window_colors(style: &str) -> Option<(&'static str, &'static str)> {
         | "BOOKMARK MARGIN"
         | "CHANGE HISTORY MARGIN"
         | "FOLD"
-        | "FOLD MARGIN"
         | "WHITE SPACE SYMBOL"
         | "ACTIVE TAB UNFOCUSED INDICATOR" => "muted",
         _ => return None,
@@ -194,7 +196,7 @@ fn window_colors(style: &str) -> Option<(&'static str, &'static str)> {
 }
 
 #[test]
-fn open_notepad_only_blocks_a_switch_between_light_and_dark() {
+fn dark_themes_color_the_window_and_light_ones_turn_dark_mode_off() {
     let mut t = serde_json::json!({"background":"#102030","foreground":"#ffffff","red":"#ff0000",
         "muted":"#808080","accent":"#00ffff","windows":{"personalizeAppsLight":0}});
     let stock = r#"<GUIConfig name="DarkMode" enable="no" lightThemeName="" />"#;
@@ -202,9 +204,6 @@ fn open_notepad_only_blocks_a_switch_between_light_and_dark() {
     // #102030 is 0x302010 once the bytes are swapped.
     assert!(dark.contains(r#" customColorTop="3153936""#));
     assert!(dark.ends_with("\" />") && dark.matches("lightThemeName").count() == 1);
-    assert!(!same_mode(stock, &dark));
-    t["background"] = "#000000".into();
-    assert!(same_mode(&dark, &themed(&t, &dark)));
     t["windows"]["personalizeAppsLight"] = 1.into();
-    assert!(!same_mode(&dark, &themed(&t, &dark)));
+    assert!(themed(&t, &dark).contains(r#" enable="no""#));
 }

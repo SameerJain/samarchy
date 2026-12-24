@@ -4,7 +4,7 @@ use eframe::egui;
 use std::{
     io::{Read, Seek, SeekFrom},
     process::Command,
-    thread::{self, JoinHandle, sleep},
+    thread::{self, JoinHandle},
     time::Duration,
 };
 
@@ -29,16 +29,7 @@ fn install(exe: &Path, root: &Path) -> Result<()> {
         let _lock = apply_lock()?;
         return updates::install_release(root, &stage, |_| ());
     }
-    // Antivirus can briefly hold new files open.
-    let mut tries = 0;
-    while let Err(e) = fs::rename(&stage, root) {
-        tries += 1;
-        if tries == 20 {
-            return Err(e).with_context(|| format!("Cannot create {}", root.display()));
-        }
-        sleep(Duration::from_millis(500));
-    }
-    Ok(())
+    updates::rename(&stage, root).with_context(|| format!("Cannot create {}", root.display()))
 }
 
 fn run(exe: &Path) -> Result<PathBuf> {
@@ -78,7 +69,11 @@ impl eframe::App for Setup {
                 .unwrap()
                 .join()
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("Installer stopped")))
-                .and_then(|root| Ok(Command::new(root.join(updates::EXE)).spawn()?));
+                .and_then(|root| {
+                    Command::new(root.join(updates::EXE)).spawn().context(
+                        "Samarchy is installed but could not open. Allow it in your antivirus, then run this again",
+                    )
+                });
             match result {
                 Ok(_) => ui.send_viewport_cmd(egui::ViewportCommand::Close),
                 Err(e) => self.error = format!("{e:#}"),

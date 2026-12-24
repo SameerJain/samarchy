@@ -143,7 +143,6 @@ pub fn load(dir: &Path) -> Result<Value> {
     t["selectionBackground"] = t["selection_background"].clone();
     t["foregroundBright"] = t["foreground"].clone();
     t["windows"] = json!({"personalizeAppsLight":light as u8,"personalizeSystemLight":light as u8,"colorPrevalence":(!light) as u8});
-    t["flowLauncher"] = json!({"theme":if light{"Win11Light"}else{"Win11Dark"}});
     t["extra"] = json!({"border":t["color8"],"gutter":t["color8"],"orange":t["color3"],"purple":t["color5"],"teal":t["color6"]});
     if !t["active_border_color"].is_null() {
         t["extra"]["activeBorder"] = t["active_border_color"].clone()
@@ -193,13 +192,20 @@ pub fn load(dir: &Path) -> Result<Value> {
                     && h[1..].bytes().all(|b| b.is_ascii_hexdigit()))),
         "Incomplete palette {name}"
     );
-    // "white" is a dim grey that some themes make too faint for comments.
-    t["muted"] = ["white", "brightBlack", "foreground"]
+    // Comments have to be dimmer than the text and still readable. Themes without such a grey
+    // get their text color faded toward the background.
+    let (text, back) = (&t["foreground"], &t["background"]);
+    let most = contrast(text, back) * 0.75;
+    let faded = |i: i32| {
+        let part = f64::from(i) / 10.;
+        json!(blend(text.as_str().unwrap(), back.as_str().unwrap(), part))
+    };
+    t["muted"] = ["brightBlack", "white"]
         .iter()
-        .map(|k| &t[*k])
-        .find(|v| contrast(v, &t["background"]) >= 3.)
-        .unwrap_or(&t["foreground"])
-        .clone();
+        .map(|k| t[*k].clone())
+        .find(|v| (3. ..=most).contains(&contrast(v, back)))
+        .or_else(|| (1..=4).rev().map(faded).find(|v| contrast(v, back) >= 3.))
+        .unwrap_or_else(|| text.clone());
     let label = format!("Samarchy {}", t["displayName"].as_str().unwrap());
     if t["windowsTerminal"]["schemeName"].is_null() {
         t["windowsTerminal"] = json!({"schemeName":label})
@@ -285,6 +291,10 @@ fn bundled() {
         assert!(
             contrast(&t["muted"], &t["background"]) >= 3.,
             "{name} muted"
+        );
+        assert!(
+            contrast(&t["muted"], &t["background"]) < contrast(&t["foreground"], &t["background"]),
+            "{name} comments are as bright as the text"
         );
         assert!(t["vscode"]["colorTheme"].is_string(), "{name} editor theme");
         assert!(

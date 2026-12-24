@@ -1,7 +1,11 @@
 use super::*;
 use sha2::{Digest, Sha256};
 use std::{
-    io::Read, os::windows::process::CommandExt, process::Command, thread::sleep, time::Duration,
+    io::Read,
+    os::windows::process::CommandExt,
+    process::Command,
+    thread::sleep,
+    time::{Duration, Instant},
 };
 
 pub(crate) fn download(url: &str, out: &Path) -> Result<()> {
@@ -53,8 +57,9 @@ pub(crate) fn unpack(archive: &Path, dir: &Path) -> Result<()> {
         if file.is_dir() {
             continue;
         }
+        // enclosed_name drops a leading drive letter instead of refusing it
+        ensure!(!file.name()?.contains(':'), "Unsafe archive path");
         let name = file.enclosed_name().context("Invalid archive path")?;
-        ensure!(name.components().all(|p|matches!(p,std::path::Component::Normal(s) if !s.to_string_lossy().contains(':'))),"Unsafe archive path");
         let dest = dir.join(name);
         fs::create_dir_all(dest.parent().unwrap())?;
         let mut out = fs::File::create_new(&dest)?;
@@ -223,6 +228,19 @@ fn unchanged(dir: &Path, name: &str, manifest: &Value) -> Result<bool> {
     Ok(expected == 0)
 }
 
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+
+/// Antivirus can hold new files for a moment, so a move that fails is tried again.
+pub fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let start = Instant::now();
+    loop {
+        match fs::rename(from, to) {
+            Err(_) if start.elapsed() < PATIENCE => sleep(Duration::from_millis(100)),
+            result => return result,
+        }
+    }
+}
+
 fn previous(root: &Path) -> PathBuf {
     root.join(EXE)
         .with_extension(format!("previous-{}", env!("CARGO_PKG_VERSION")))
@@ -296,10 +314,10 @@ pub fn install_release(root: &Path, stage: &Path, report: impl Fn(f32)) -> Resul
     // The final rename replaces VERSION atomically. Nothing fallible follows it.
     moves.push((stage.join("VERSION"), root.join("VERSION")));
     for (i, (from, to)) in moves.iter().enumerate() {
-        if let Err(error) = fs::rename(from, to) {
+        if let Err(error) = rename(from, to) {
             let mut failures = Vec::new();
             for (src, dst) in moves[..i].iter().rev() {
-                if let Err(e) = fs::rename(dst, src) {
+                if let Err(e) = rename(dst, src) {
                     failures.push(format!("{}: {e}", src.display()));
                 }
             }
@@ -309,7 +327,12 @@ pub fn install_release(root: &Path, stage: &Path, report: impl Fn(f32)) -> Resul
                 backup.keep().display(),
                 failures.join(", ")
             );
-            return Err(error).with_context(|| format!("Update rolled back at {}", to.display()));
+            return Err(error).with_context(|| {
+                format!(
+                    "Nothing was changed. If you have antivirus, allow Samarchy in it and try again. Could not replace {}",
+                    to.display()
+                )
+            });
         }
     }
     Ok(())
@@ -420,9 +443,8 @@ mod tests {
             .share_mode(1)
             .open(root.join("VERSION"))?;
         let error = install_release(&root, &stage, |_| ()).unwrap_err();
-        drop(lock);
         assert!(
-            error.to_string().contains("rolled back") && error.to_string().ends_with("VERSION"),
+            error.to_string().contains("antivirus") && error.to_string().ends_with("VERSION"),
             "{error:#}"
         );
         for path in files {
@@ -433,7 +455,13 @@ mod tests {
         assert_eq!(prefs(root.join(MANIFEST))?, old);
         assert!(!root.join("themes/fresh").exists());
 
+        // Antivirus lets go of a new file after a moment.
+        let held = std::thread::spawn(move || {
+            sleep(PATIENCE / 2);
+            drop(lock)
+        });
         install_release(&root, &stage, |_| ())?;
+        held.join().unwrap();
         for path in files {
             assert_eq!(read(root.join(path))?, "new");
         }

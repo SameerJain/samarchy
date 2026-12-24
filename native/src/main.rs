@@ -326,7 +326,7 @@ fn start() -> Result<()> {
         .find(|p| p.join("themes").is_dir() && p.join("VERSION").is_file())
         .context("Keep dist next to themes and VERSION")?;
     let args: Vec<String> = env::args().skip(1).collect();
-    if web::browser_setup(&args)? {
+    if web::admin_setup(&args)? {
         return Ok(());
     }
     let has = |s: &str| args.iter().any(|a| a.eq_ignore_ascii_case(s));
@@ -379,6 +379,10 @@ fn start() -> Result<()> {
     tray::start(root, card)
 }
 fn main() {
+    // There is no console to print to, so a crash would leave no trace.
+    std::panic::set_hook(Box::new(|crash| {
+        let _ = write(data_dir().join("error.log"), crash.to_string());
+    }));
     if let Err(e) = start() {
         eprintln!("{e:#}");
         let _ = write(data_dir().join("error.log"), format!("{e:#}"));
@@ -427,7 +431,9 @@ mod tests {
     // The sandbox skips registry apps, so check them against a private HKEY_CURRENT_USER.
     #[test]
     fn registry_apps_restore_every_value() -> Result<()> {
-        use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegOverridePredefKey};
+        use windows_sys::Win32::System::Registry::{
+            HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RegOverridePredefKey,
+        };
         use winreg::RegKey;
 
         fn dump(key: &RegKey, path: &str, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
@@ -452,7 +458,9 @@ mod tests {
         struct Sandbox(RegKey, String);
         impl Drop for Sandbox {
             fn drop(&mut self) {
-                unsafe { RegOverridePredefKey(HKEY_CURRENT_USER, std::ptr::null_mut()) };
+                for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+                    unsafe { RegOverridePredefKey(hive, std::ptr::null_mut()) };
+                }
                 let _ = self.0.delete_subkey_all(&self.1);
             }
         }
@@ -499,12 +507,20 @@ mod tests {
         c.test = false;
         c.local = tmp.path().into();
         let keys = ["windows", "icons", "console", "office", "chromium"];
+        let shell = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
+        let machine = fake.create_subkey("machine")?.0;
+        machine
+            .create_subkey(shell)?
+            .0
+            .set_value("3", &"mine.ico")?;
+        let folder = tmp.path().join(r"Samarchy\folder.ico");
+        unsafe { env::set_var("ProgramData", tmp.path()) };
         let mut before = Default::default();
         dump(&fake, "", &mut before);
-        assert_eq!(
-            unsafe { RegOverridePredefKey(HKEY_CURRENT_USER, fake.raw_handle() as _) },
-            0
-        );
+        for (hive, key) in [(HKEY_CURRENT_USER, &fake), (HKEY_LOCAL_MACHINE, &machine)] {
+            let status = unsafe { RegOverridePredefKey(hive, key.raw_handle() as _) };
+            assert_eq!(status, 0);
+        }
         for key in keys {
             run(&c, key)?;
         }
@@ -521,6 +537,9 @@ mod tests {
         assert_eq!(policy, "#2e3440");
         let icon: String = fake.open_subkey(bin)?.get_value("full")?;
         assert!(icon.ends_with("nord-recycle-full.ico,0"));
+        let icon: String = machine.open_subkey(shell)?.get_value("3")?;
+        assert_eq!(icon, r"%ProgramData%\Samarchy\folder.ico");
+        assert!(folder.is_file());
         c.restore = true;
         for key in keys {
             run(&c, key)?;
@@ -529,6 +548,7 @@ mod tests {
         dump(&fake, "", &mut after);
         drop(sandbox);
         assert_eq!(before, after);
+        assert!(!folder.exists());
         Ok(())
     }
     #[test]

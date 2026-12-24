@@ -121,13 +121,18 @@ fn setting(c: &Context, path: &Path, key: &str, ours: &str) -> Result<()> {
         String::new()
     };
     if !c.restore {
+        let (current, out) = edit_setting(&raw, key, Some(ours))?;
+        // A file that already has our value isn't the user's original.
+        if current.as_deref() == Some(ours) {
+            return Ok(());
+        }
         backup(path)?;
-        let (_, out) = edit_setting(&raw, key, Some(ours))?;
-        return if out == raw { Ok(()) } else { write(path, out) };
+        return write(path, out);
     }
     let saved = original(path)?;
     let old = match &saved {
-        Some(text) => edit_setting(text, key, None)?.0,
+        // 3.0.6 and older could back up our own file.
+        Some(text) => edit_setting(text, key, None)?.0.filter(|v| v != ours),
         None => None,
     };
     let (current, out) = edit_setting(&raw, key, old.as_deref())?;
@@ -522,16 +527,18 @@ fn jetbrains(c: &Context) -> Result<()> {
 
 fn nvim(c: &Context) -> Result<()> {
     let home = c.local.join("nvim");
-    if !home.is_dir() {
+    // Neovim runs fine without a config folder, so make one when it's installed.
+    if !home.is_dir() && (c.restore || c.test || crate::shell::executable("nvim.exe").is_none()) {
         return Ok(());
     }
     let plugins = home.join("lua/plugins");
-    let lua = plugins.join("samarchy-theme.lua");
-    let vim = home.join("colors/samarchy.vim");
-    let header = "-- created by Samarchy for Windows\n";
     let themes = c.root.join("themes");
-    let owned = |text: &str| -> Result<bool> {
-        if text.starts_with(header) || text.starts_with("-- created by Omarchy for Windows\n") {
+    let ours = |text: &str| -> Result<bool> {
+        let line = text.trim_start_matches("-- ").trim_start_matches("\" ");
+        if ["Samarchy", "Omarchy"]
+            .iter()
+            .any(|n| line.starts_with(&format!("created by {n} for Windows")))
+        {
             return Ok(true);
         }
         // Older releases copied the upstream Lua spec verbatim.
@@ -545,57 +552,51 @@ fn nvim(c: &Context) -> Result<()> {
         }
         Ok(false)
     };
-    if c.restore || plugins.is_dir() {
-        // Pre-rebrand plugin file, removed once it is ours.
-        let old_lua = plugins.join("omarchy-theme.lua");
-        if old_lua.is_file() && owned(&read(&old_lua)?)? {
-            fs::remove_file(&old_lua)?;
-        }
-        if !lua.is_file() || owned(&read(&lua)?)? {
-            if c.restore {
-                if lua.is_file() {
-                    fs::remove_file(&lua)?;
-                }
-            } else {
-                let name = c.t["name"].as_str().context("Missing theme name")?;
-                ensure!(
-                    Path::new(name).file_name() == Some(std::ffi::OsStr::new(name)),
-                    "Invalid theme name"
-                );
-                let spec = themes.join(name).join("neovim.lua");
-                if spec.is_file() {
-                    write(&lua, format!("{header}{}", read(spec)?))?;
-                } else if lua.is_file() {
-                    fs::remove_file(&lua)?;
-                }
+    // Writes or removes a file of ours, and leaves one the user wrote alone.
+    let put = |path: &Path, text: Option<String>| -> Result<bool> {
+        if path.is_file() {
+            if !ours(&read(path)?)? {
+                return Ok(false);
+            }
+            if text.is_none() {
+                fs::remove_file(path)?;
             }
         }
-        if !c.restore {
-            return Ok(());
+        if let Some(text) = text {
+            write(path, text)?;
         }
-    }
-    let marked = |p: &Path| -> Result<bool> {
-        Ok(p.is_file()
-            && (read(p)?.starts_with("\" created by Samarchy for Windows")
-                || read(p)?.starts_with("\" created by Omarchy for Windows")))
+        Ok(true)
     };
-    let old_vim = home.join("colors/omarchy.vim");
-    if (vim.is_file() && !marked(&vim)?) || (old_vim.is_file() && !marked(&old_vim)?) {
-        return Ok(());
+    // LazyVim installs the plugin a theme names. Without one, Neovim loads our own colors.
+    let mut plugin = None;
+    let mut colors = None;
+    if !c.restore {
+        let name = c.t["name"].as_str().context("Missing theme name")?;
+        ensure!(
+            Path::new(name).file_name() == Some(std::ffi::OsStr::new(name)),
+            "Invalid theme name"
+        );
+        let spec = themes.join(name).join("neovim.lua");
+        if plugins.is_dir() && spec.is_file() {
+            plugin = Some(format!(
+                "-- created by Samarchy for Windows\n{}",
+                read(spec)?
+            ));
+        } else {
+            colors = Some(render(c, "nvim.colorscheme.vim")?);
+        }
     }
-    if c.restore {
-        if vim.is_file() {
-            fs::remove_file(&vim)?;
-        }
-        if old_vim.is_file() {
-            fs::remove_file(&old_vim)?;
-        }
-    } else {
-        write(&vim, render(c, "nvim.colorscheme.vim")?)?;
-        if old_vim.is_file() {
-            fs::remove_file(&old_vim)?;
-        }
+    put(&plugins.join("omarchy-theme.lua"), None)?;
+    put(&home.join("colors/omarchy.vim"), None)?;
+    put(&plugins.join("samarchy-theme.lua"), plugin)?;
+    let mut load = colors
+        .is_some()
+        .then(|| "\" created by Samarchy for Windows\ncolorscheme samarchy\n".to_owned());
+    if !put(&home.join("colors/samarchy.vim"), colors)? {
+        load = None;
     }
+    // Neovim runs this folder after init.lua and after LazyVim picks its own colors.
+    put(&home.join("plugin/samarchy.vim"), load)?;
     Ok(())
 }
 
@@ -839,7 +840,9 @@ mod tests {
             assert!(!root.exists(), "{key} is not installed");
             // Neither app writes its settings file until something is changed.
             fs::create_dir_all(&root)?;
-            run(&c, key)?;
+            for _ in 0..2 {
+                run(&c, key)?;
+            }
             assert!(read(&file)?.contains("Samarchy"));
             serde_json::from_str::<Value>(&read(&theme)?)?;
             c.restore = true;
@@ -914,6 +917,26 @@ mod tests {
     }
 
     #[test]
+    fn lazyvim_gets_our_colors_when_the_theme_names_no_plugin() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut c = sandbox(tmp.path())?;
+        let home = c.local.join("nvim");
+        let spec = home.join("lua/plugins/samarchy-theme.lua");
+        let load = home.join("plugin/samarchy.vim");
+        fs::create_dir_all(home.join("lua/plugins"))?;
+        for name in ["nord", "dracula", "nord"] {
+            c.t = crate::palette::load(&c.root.join("themes").join(name))?;
+            run(&c, "nvim")?;
+            assert_eq!(
+                (spec.is_file(), load.is_file()),
+                (name == "nord", name != "nord")
+            );
+        }
+        assert!(!home.join("colors/samarchy.vim").exists());
+        Ok(())
+    }
+
+    #[test]
     fn generated_files_respect_ownership() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut c = sandbox(tmp.path())?;
@@ -921,6 +944,7 @@ mod tests {
         let xml = ide.join("options/colors.scheme.xml");
         let scheme = ide.join("colors/Samarchy.icls");
         let vim = c.local.join("nvim/colors/samarchy.vim");
+        let load = c.local.join("nvim/plugin/samarchy.vim");
         let raw = r#"<application><global_color_scheme name="Mine" /></application>"#;
         write(&xml, raw)?;
         fs::create_dir_all(c.local.join("nvim"))?;
@@ -932,12 +956,14 @@ mod tests {
             c.restore = false;
             run(&c, "jetbrains")?;
             run(&c, "nvim")?;
+            assert_eq!(load.is_file(), !user_owned);
             assert_eq!(read(&xml)?.contains("Samarchy"), !user_owned);
             assert!(vim.is_file() && scheme.is_file());
             c.restore = true;
             run(&c, "jetbrains")?;
             run(&c, "nvim")?;
             assert_eq!(read(&xml)?, raw);
+            assert!(!load.exists());
             for path in [&scheme, &vim] {
                 if user_owned {
                     assert_eq!(read(path)?, "mine");
