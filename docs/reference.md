@@ -40,17 +40,25 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **VS Code** — `workbench.colorTheme` set to the choice from the theme's own editor theme
   (name + extension from the theme's `vscode.json`). Extensions auto-install on
   apply. Only the theme line changes, so comments and your own
-  `colorCustomizations` stay as they are. The six themes with no upstream editor
-  theme (anduril-bluechip, jade-horse, last-horizon, lupine, solitude, starship)
+  `colorCustomizations` stay as they are. Themes without a `vscode.json`
   get a generated local palette extension (`samarchy-local.palette-themes`),
   built offline from the palette by the native editor integration.
-- **Cursor** — same theme-name treatment as VS Code (it shares the settings format),
-  including the generated palette extension and the copy-from-VS-Code fallback
+- **Cursor, VSCodium, VS Code Insiders and Windsurf** — same theme-name treatment
+  as VS Code (they share the settings format), including the generated palette extension and the copy-from-VS-Code fallback
   for marketplace-only themes.
 - **Windows** — dark/light mode, accent color, desktop wallpaper (the theme's
   art from `themes\<theme>\backgrounds\`, first file by name). Windows uses **Fill** by default.
   It crops the edges when the image and screen have different aspect ratios.
   If a theme has several backgrounds, Samarchy assigns one per monitor via `IDesktopWallpaper`. The set and order match upstream [omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds); where we had the same picture at a higher resolution we kept ours. Some are `.webp`. Windows 11 shows them directly, and Windows 10 gets a PNG copy. `-Wallpaper <path|keep>` overrides.
+- **Notepad++** — `Samarchy.xml`, your own style list recolored so every language
+  stays covered, plus custom dark mode colors for the window. Notepad++ saves its
+  settings on exit, so close it before the first switch, before going between a
+  light and a dark theme, and before restoring. Needs version 8 or newer.
+- **Sublime Text** — a `Samarchy.sublime-color-scheme` in `Packages/User`,
+  selected in your preferences. Changes show at once.
+- **Zed** — a `Samarchy` theme file, selected in `settings.json`. Changes show at once.
+- **OBS Studio** — a `Samarchy` theme built on OBS's own Yami. OBS reads it at
+  startup, and has to be closed for the first switch and for restoring.
 - **Flow Launcher** — `Win11Dark`/`Win11Light` to match (stopped first so it
   can't revert the write, then restarted).
 - **PowerToys** — theme locked to dark/light/system to match (was `system`).
@@ -72,7 +80,7 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **Zen Browser** — writes a backed-up `userChrome.css` block that themes Zen's
   sidebars, tab list, URL bar, toolbar, selection, and status panel. Restart
   Zen after applying so Firefox chrome reloads the stylesheet.
-- **Firefox and Thunderbird** — same backed-up `userChrome.css` block as Zen,
+- **Firefox, LibreWolf, Waterfox, Floorp and Thunderbird** — same backed-up `userChrome.css` block as Zen,
   for every profile. Restart them after applying.
 - **Alacritty** — writes `samarchy.toml` next to `alacritty.toml` and adds an
   `import` line (or asks you to add it if you already import other files).
@@ -161,9 +169,10 @@ it). Zen and Firefox only read `userChrome.css` at startup, so they need a
 restart (**Apply + restart** does it).
 
 ## Not auto-modified (by design)
-Notion and Slack have no local theme files; Slack's sidebar colors are a
+Notion, Slack, WhatsApp, Zoom and Steam have no supported local theme file; Slack's sidebar colors are a
 per-account setting. Discord's Nitro client themes are account state, which is
-why the Vencord ClientTheme route above is used. Kitty has no native Windows
+why the Vencord ClientTheme route above is used. Telegram only loads a theme
+when you open the file yourself. Kitty has no native Windows
 build, so it isn't covered (use WezTerm or Alacritty).
 
 ## Restore data
@@ -186,22 +195,29 @@ flexoki-dark and void are community Omarchy themes (from
 [awesome-omarchy](https://github.com/Wheel-Smith/awesome-omarchy)) vendored
 with the same folder format and highest-resolution wallpapers available.
 
-### Community (59)
-aetheria, agentuity, akane, ash, aura, ayu-dark, ayu-light, ayu-mirage,
-batou, blackgold, blackmoney, blackturq, city-783, cobalt2, coppernight,
-crimson-gold, dracula, elysian, event-horizon, evergarden, felix,
-fiery-ocean, fire-and-shadow, fireside, firesky, flower-fruit-mountain,
-forest-night, frost, futurism, giants, gold-rush, green-garden, harbor,
-harbordark, hermarchy, hollow-knight, ibm, inkypinky, kimiko, liftoff,
-matrix, mechanoonna, midnight, monokai, moodpeak, nes, one-dark-pro, pina,
-pulsar, purplewave, sakura, serenity, snow, solarized, solarized-light,
-space-monkey, synthwave-84, vhs80, zonda-zoom.
+### Community (105)
+aamis, aetheria, afterburn, agentuity, akane, amberbyte, aonagi,
+arc-blueberry, ash, aura, ayaka, ayu-dark, ayu-light, ayu-mirage, batou,
+bauhaus, bellerophon, blackgold, blackmoney, blackturq, castle-on-a-lake,
+cbrpnkd, city-783, cobalt2, coffee-day, coppernight, crimson-gold, cumulus,
+dazzle-dawn, dazzle-dusk, demon, dos-moos, dracula, elysian, event-horizon,
+evergarden, felix, fiery-ocean, fire-and-shadow, fireside, firesky,
+flower-fruit-mountain, forest-green, forest-night, frost, futurism, giants,
+gold-rush, greek-noir, green-garden, green-mosaic, harbor, harbordark, haven,
+hermarchy, hollow-knight, ibm, inkypinky, kanso, kimiko, koyanagi, labra,
+liftoff, mars, matrix, mechanoonna, midnight, monokai, moodpeak,
+nagai-poolside, narnia, nes, oligarchy, omalaunch-dawn, one-dark-pro, outpost,
+oxford, oxocarbon, pina, pulsar, purplewave, quattro, rose-of-dune, saga,
+sakura, sakura-mochi, sapphire, serenity, shades-of-jade, snow, solarized,
+solarized-light, space-monkey, spectra, sumi, sunset, synthwave-84, temerald,
+the-greek, tokyo-night-v2, turbonite, vhs80, waveform-dark, white-gold,
+zonda-zoom.
 
 Fan-made Omarchy-format themes vendored from their authors' GitHub repos
 (each folder's `windows.json` `source` credits the repo; most came via
 [awesome-omarchy](https://github.com/Wheel-Smith/awesome-omarchy) and
 [aorumbayev/awesome-omarchy](https://github.com/aorumbayev/awesome-omarchy)).
-Where a repo used the newer named palette keys (`red =`, `bright_red =`, …)
+Only themes whose repo has an open license are added now. Where a repo used the newer named palette keys (`red =`, `bright_red =`, …)
 or an `alacritty.toml`, the palette was converted to canonical
 `color0`–`color15` form; each theme ships its author's first wallpaper
 resized to 2560px JPEG to keep the release zip sane. Their `btop.theme` and

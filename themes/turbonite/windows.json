@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-turbonite-theme",
+  "foregroundBright": "#f9f9f8",
+  "extra": {
+    "orange": "#c84f8a"
+  }
+}

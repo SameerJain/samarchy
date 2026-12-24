@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/erikrjohansson/omarchy-cumulus-theme",
+  "foregroundBright": "#faf3e6",
+  "extra": {
+    "orange": "#fba35e"
+  }
+}

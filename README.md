@@ -4,7 +4,7 @@
 applies its palette everywhere at the same time: Windows colors and wallpaper,
 your terminal, editor, browsers, and the other apps you use every day.
 
-Choose from **88 themes and 180 wallpapers**, or import a theme from GitHub.
+Choose from **134 themes and 226 wallpapers**, or import a theme from GitHub.
 
 ![Samarchy picker: theme list, palette preview, and wallpaper](screenshots/picker.png)
 
@@ -26,12 +26,12 @@ services, no background patcher) that does three things:
 1. **Bundles themes** in Omarchy's folder format — a `colors.toml` palette,
    wallpapers, and optional per-app files — plus Windows-only extras like
    generated folder icons. The 29 themes that track upstream Omarchy sit in
-   the **Samarchy** collection; 59 fan-made themes from the community sit in
+   the **Samarchy** collection; 105 fan-made themes from the community sit in
    **Community**. Each theme folder credits its original author.
 2. **Generates the right file for each app** from that one palette: a Windows
    Terminal scheme, a VS Code/Cursor theme, a Starship palette, Discord CSS,
-   a Spotify color scheme via Spicetify, browser policies, and so on — about
-   30 supported apps in total. Nothing is guessed per app; every output comes
+   a Spotify color scheme via Spicetify, browser policies, and so on, for
+   about 40 apps in total. Nothing is guessed per app; every output comes
    from the same semantic colors, so the whole desktop actually matches.
 3. **Keeps you safe.** Before the first change on a PC, Samarchy saves your
    current settings (`factory/baseline.json` plus a `.bak-samarchy` copy next
@@ -46,9 +46,11 @@ the app that failed and what to do about it.
 
 ## How it works
 
-- **Picker** — search or scroll the themes. Preview the wallpaper, the
-  Terminal scheme, and the VS Code colors before you commit. Star favorites,
-  shuffle a random favorite, and let the tray app rotate themes daily.
+- **Picker** — search or scroll the themes. Type `light` or `dark` to
+  see only those. Preview the wallpaper and how Terminal, VS Code, a browser,
+  Discord, Obsidian and Spotify will look before you commit. Star favorites,
+  shuffle a random favorite, and let the tray app change to a random theme
+  every day at the time you pick.
 - **Tray app** — sits in the notification area with quick theme switching,
   **Random theme**, **Start with Windows**, and a **Themes** menu split by
   collection.
@@ -60,11 +62,11 @@ the app that failed and what to do about it.
 ## Apply a theme
 
 1. Open Samarchy from Start, the tray icon, or press **Ctrl+Alt+O**.
-2. Search for a theme and preview its wallpaper, Terminal and VS Code colors.
+2. Search for a theme and preview its wallpaper and app colors.
 3. Select the apps to change and click **Apply theme**. A progress bar shows which app is changing. Check **App status** for failures or restart instructions.
 
 Star themes with **Favorite**. Open **Favorites** to pick a random favorite,
-or use the tray menu to switch themes daily. **History** recalls the last 20 changes.
+or tick **New random theme every day** and set the time next to it. **History** recalls the last 20 changes.
 
 ## Import from GitHub
 

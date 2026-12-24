@@ -1,4 +1,4 @@
-use crate::{Context, backup, read, render, write};
+use crate::{Context, backup, original, read, render, write};
 use anyhow::{Context as _, Result, ensure};
 use regex::Regex;
 use serde_json::{Value, json};
@@ -9,26 +9,19 @@ use std::{
 };
 
 const LOCAL: &str = "samarchy-local.palette-themes";
-const THEME: &str = r#""workbench.colorTheme""#;
+const THEME: &str = "workbench.colorTheme";
 
 pub fn run(c: &Context, key: &str) -> Result<()> {
     match key {
-        "vscode" | "cursor" => editor(c, key == "cursor"),
+        "vscode" | "cursor" | "vscodium" | "insiders" | "windsurf" => editor(c, key),
+        "sublime" | "zed" | "jetbrains" | "nvim" if c.preinstall => Ok(()),
+        "sublime" => sublime(c),
+        "zed" => zed(c),
         "terminal" => terminal(c),
-        "jetbrains" | "nvim" if c.preinstall => Ok(()),
         "jetbrains" => jetbrains(c),
         "nvim" => nvim(c),
         _ => anyhow::bail!("Unknown editor {key}"),
     }
-}
-
-fn original(path: &Path) -> Result<Option<String>> {
-    let bak = crate::bak(path);
-    if bak.try_exists()? {
-        return Ok(Some(read(bak)?));
-    }
-    let old = crate::old_bak(path);
-    old.try_exists()?.then(|| read(old)).transpose()
 }
 
 fn baseline(c: &Context) -> Result<Value> {
@@ -44,7 +37,9 @@ fn baseline(c: &Context) -> Result<Value> {
 }
 
 // Tokenize strings before comments so URLs and quoted settings stay intact.
-fn edit_theme(raw: &str, wanted: Option<&str>) -> Result<(Option<String>, String)> {
+// Values are raw JSON, so an object setting survives a round trip untouched.
+fn edit_setting(raw: &str, key: &str, wanted: Option<&str>) -> Result<(Option<String>, String)> {
+    let quoted = serde_json::to_string(key)?;
     let lexer = Regex::new(r#"(?s)//[^\r\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|[^\s]"#)?;
     let tokens: Vec<_> = lexer
         .find_iter(raw)
@@ -53,7 +48,7 @@ fn edit_theme(raw: &str, wanted: Option<&str>) -> Result<(Option<String>, String
     let mut out = raw.to_owned();
     if tokens.is_empty() {
         if wanted.is_some() {
-            return edit_theme(&format!("{raw}\n{{}}"), wanted);
+            return edit_setting(&format!("{raw}\n{{}}"), key, wanted);
         }
         return Ok((None, out));
     }
@@ -67,22 +62,33 @@ fn edit_theme(raw: &str, wanted: Option<&str>) -> Result<(Option<String>, String
         match tok.as_str() {
             "{" | "[" => depth += 1,
             "}" | "]" => depth -= 1,
-            THEME if depth == 1 && tokens[i + 1].as_str() == ":" => found = Some(i),
+            s if s == quoted && depth == 1 && tokens[i + 1].as_str() == ":" => found = Some(i),
             _ => {}
         }
     }
     ensure!(depth == 0, "Unbalanced settings");
     if let Some(i) = found {
-        let value = tokens.get(i + 2).context("Missing theme value")?;
-        let old = serde_json::from_str::<String>(value.as_str())?;
-        if let Some(name) = wanted {
-            if old != name {
-                out.replace_range(value.range(), &serde_json::to_string(name)?);
+        let mut last = i + 2;
+        let mut depth = 0;
+        loop {
+            match tokens.get(last).context("Missing value")?.as_str() {
+                "{" | "[" => depth += 1,
+                "}" | "]" => depth -= 1,
+                _ => {}
             }
+            if depth == 0 && matches!(tokens[last + 1].as_str(), "," | "}") {
+                break;
+            }
+            last += 1;
+        }
+        let value = tokens[i + 2].start()..tokens[last].end();
+        let old = raw[value.clone()].to_owned();
+        if let Some(new) = wanted {
+            out.replace_range(value, new);
         } else {
             let mut start = tokens[i].start();
-            let mut end = value.end();
-            if let Some(comma) = tokens.get(i + 3).filter(|m| m.as_str() == ",") {
+            let mut end = value.end;
+            if let Some(comma) = tokens.get(last + 1).filter(|m| m.as_str() == ",") {
                 end = comma.end();
             } else if tokens[i - 1].as_str() == "," {
                 out.replace_range(tokens[i - 1].range(), "");
@@ -97,22 +103,91 @@ fn edit_theme(raw: &str, wanted: Option<&str>) -> Result<(Option<String>, String
         }
         return Ok((Some(old), out));
     }
-    if let Some(name) = wanted {
+    if let Some(new) = wanted {
         let nl = if raw.contains("\r\n") { "\r\n" } else { "\n" };
         let comma = if tokens.len() > 2 { "," } else { "" };
-        out.insert_str(
-            tokens[0].end(),
-            &format!("{nl}  {THEME}: {}{comma}", serde_json::to_string(name)?),
-        );
+        out.insert_str(tokens[0].end(), &format!("{nl}  {quoted}: {new}{comma}"));
     }
     Ok((None, out))
 }
 
-fn editor(c: &Context, cursor: bool) -> Result<()> {
-    let (cli, app, folder, field) = if cursor {
-        ("cursor", "Cursor", ".cursor", "cursorTheme")
+// Points a setting at our theme, or on restore puts the saved value back.
+fn setting(c: &Context, path: &Path, key: &str, ours: &str) -> Result<()> {
+    let raw = if path.try_exists()? {
+        read(path)?
+    } else if c.restore {
+        return Ok(());
     } else {
-        ("code", "Code", ".vscode", "vscodeTheme")
+        String::new()
+    };
+    if !c.restore {
+        backup(path)?;
+        let (_, out) = edit_setting(&raw, key, Some(ours))?;
+        return if out == raw { Ok(()) } else { write(path, out) };
+    }
+    let saved = original(path)?;
+    let old = match &saved {
+        Some(text) => edit_setting(text, key, None)?.0,
+        None => None,
+    };
+    let (current, out) = edit_setting(&raw, key, old.as_deref())?;
+    if current.as_deref() != Some(ours) {
+        return Ok(());
+    }
+    // We made this file, and nothing else was added to it.
+    if saved.is_none() && out.trim() == "{}" {
+        return Ok(fs::remove_file(path)?);
+    }
+    write(path, out)
+}
+
+fn theme_file(c: &Context, path: &Path, template: &str) -> Result<()> {
+    if !c.restore {
+        write(path, render(c, template)?)
+    } else if path.is_file() {
+        Ok(fs::remove_file(path)?)
+    } else {
+        Ok(())
+    }
+}
+
+fn sublime(c: &Context) -> Result<()> {
+    for app in ["Sublime Text", "Sublime Text 3"] {
+        let root = c.roaming.join(app);
+        if !root.is_dir() {
+            continue;
+        }
+        let user = root.join("Packages/User");
+        const FILE: &str = "Samarchy.sublime-color-scheme";
+        let ours = format!("\"{FILE}\"");
+        setting(
+            c,
+            &user.join("Preferences.sublime-settings"),
+            "color_scheme",
+            &ours,
+        )?;
+        theme_file(c, &user.join(FILE), "sublime.color-scheme.tpl")?;
+    }
+    Ok(())
+}
+
+fn zed(c: &Context) -> Result<()> {
+    let root = c.roaming.join("Zed");
+    if !root.is_dir() {
+        return Ok(());
+    }
+    setting(c, &root.join("settings.json"), "theme", "\"Samarchy\"")?;
+    theme_file(c, &root.join("themes/samarchy.json"), "zed.theme.tpl")
+}
+
+fn editor(c: &Context, key: &str) -> Result<()> {
+    let (cli, app, folder, field) = match key {
+        "vscode" => ("code", "Code", ".vscode", "vscodeTheme"),
+        "cursor" => ("cursor", "Cursor", ".cursor", "cursorTheme"),
+        "vscodium" => ("codium", "VSCodium", ".vscode-oss", ""),
+        "insiders" => ("code-insiders", "Code - Insiders", ".vscode-insiders", ""),
+        "windsurf" => ("windsurf", "Windsurf", ".windsurf", ""),
+        _ => anyhow::bail!("Unknown editor {key}"),
     };
     let dir = c.home.join(folder).join("extensions");
     if c.preinstall {
@@ -140,9 +215,9 @@ fn editor(c: &Context, cursor: bool) -> Result<()> {
     let raw = read(&path)?;
     let name = if c.restore {
         if let Some(v) = baseline(c)?.get(field) {
-            v.as_str().map(str::to_owned)
+            v.as_str().map(serde_json::to_string).transpose()?
         } else if let Some(old) = original(&path)? {
-            edit_theme(&old, None)?.0
+            edit_setting(&old, THEME, None)?.0
         } else {
             return Ok(());
         }
@@ -160,9 +235,9 @@ fn editor(c: &Context, cursor: bool) -> Result<()> {
                 "{cli}: install {id} to use {label}"
             );
         }
-        Some(label.to_owned())
+        Some(serde_json::to_string(label)?)
     };
-    let (_, out) = edit_theme(&raw, name.as_deref())?;
+    let (_, out) = edit_setting(&raw, THEME, name.as_deref())?;
     if !c.restore {
         backup(&path)?;
     }
@@ -252,7 +327,7 @@ fn install(c: &Context, cli: &str, dir: &Path, id: &str) -> Result<bool> {
             return Ok(true);
         }
     }
-    if cli == "cursor" {
+    if cli != "code" {
         if let Some(src) = installed(&c.home.join(".vscode/extensions"), id)? {
             let package: Value = serde_json::from_str(&read(src.join("package.json"))?)?;
             let version = package["version"]
@@ -550,6 +625,72 @@ fn scheme(t: &Value) -> Value {
     s
 }
 
+fn our_scheme(name: &Value) -> bool {
+    name.as_str()
+        .is_some_and(|s| s.starts_with("Samarchy ") || s.starts_with("Omarchy "))
+}
+
+fn theme_terminal(c: &Context, wt: &mut Value, schemes: &mut Vec<Value>) -> Result<()> {
+    for theme in crate::palette::themes(&c.root)? {
+        let item = scheme(&theme);
+        schemes.retain(|s| s["name"] != item["name"]);
+        schemes.push(item);
+    }
+    if !c.preinstall {
+        let name = &c.t["windowsTerminal"]["schemeName"];
+        ensure!(name.is_string(), "Missing Terminal scheme name");
+        if !schemes.iter().any(|s| &s["name"] == name) {
+            schemes.push(scheme(&c.t));
+        }
+        ensure!(
+            wt["profiles"].is_null() || wt["profiles"].is_object(),
+            "Invalid Terminal profiles"
+        );
+        let defaults = &mut wt["profiles"]["defaults"];
+        if defaults.is_string() || defaults.is_null() {
+            *defaults = json!({});
+        }
+        ensure!(defaults.is_object(), "Invalid Terminal defaults");
+        defaults["colorScheme"] = name.clone();
+    }
+    Ok(())
+}
+
+fn restore_terminal(wt: &mut Value, schemes: &mut Vec<Value>, orig: &Value) {
+    for (i, s) in orig["schemes"].as_array().into_iter().flatten().enumerate() {
+        if our_scheme(&s["name"]) {
+            schemes.insert(i.min(schemes.len()), s.clone());
+        }
+    }
+    if let Some(defaults) = wt
+        .pointer_mut("/profiles/defaults")
+        .and_then(Value::as_object_mut)
+    {
+        if defaults.get("colorScheme").is_some_and(our_scheme) {
+            if let Some(v) = orig.pointer("/profiles/defaults/colorScheme") {
+                defaults.insert("colorScheme".into(), v.clone());
+            } else {
+                defaults.remove("colorScheme");
+            }
+        }
+    }
+    for (parent, key) in [("/profiles", "defaults"), ("", "profiles")] {
+        if let Some(map) = wt.pointer_mut(parent).and_then(Value::as_object_mut) {
+            if map.get(key) == Some(&json!({})) {
+                match orig.pointer(parent).and_then(|v| v.get(key)) {
+                    None => {
+                        map.remove(key);
+                    }
+                    Some(v) if !v.is_object() => {
+                        map.insert(key.into(), v.clone());
+                    }
+                    _ => (),
+                }
+            }
+        }
+    }
+}
+
 fn terminal(c: &Context) -> Result<()> {
     let Some(path) = [
         "Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState",
@@ -582,70 +723,14 @@ fn terminal(c: &Context) -> Result<()> {
         Value::Array(a) => a.clone(),
         _ => anyhow::bail!("Expected Terminal schemes array"),
     };
-    let ours = |v: &Value| {
-        v.as_str()
-            .is_some_and(|s| s.starts_with("Samarchy ") || s.starts_with("Omarchy "))
-    };
     if c.restore && saved.is_none() {
         return Ok(());
     }
-    schemes.retain(|s| !ours(&s["name"]));
+    schemes.retain(|s| !our_scheme(&s["name"]));
     if c.restore {
-        for (i, s) in orig["schemes"].as_array().into_iter().flatten().enumerate() {
-            if ours(&s["name"]) {
-                schemes.insert(i.min(schemes.len()), s.clone());
-            }
-        }
-        if let Some(defaults) = wt
-            .pointer_mut("/profiles/defaults")
-            .and_then(Value::as_object_mut)
-        {
-            if defaults.get("colorScheme").is_some_and(ours) {
-                if let Some(v) = orig.pointer("/profiles/defaults/colorScheme") {
-                    defaults.insert("colorScheme".into(), v.clone());
-                } else {
-                    defaults.remove("colorScheme");
-                }
-            }
-        }
-        for (parent, key) in [("/profiles", "defaults"), ("", "profiles")] {
-            if let Some(map) = wt.pointer_mut(parent).and_then(Value::as_object_mut) {
-                if map.get(key) == Some(&json!({})) {
-                    match orig.pointer(parent).and_then(|v| v.get(key)) {
-                        None => {
-                            map.remove(key);
-                        }
-                        Some(v) if !v.is_object() => {
-                            map.insert(key.into(), v.clone());
-                        }
-                        _ => (),
-                    }
-                }
-            }
-        }
+        restore_terminal(&mut wt, &mut schemes, &orig);
     } else {
-        for theme in crate::palette::themes(&c.root)? {
-            let item = scheme(&theme);
-            schemes.retain(|s| s["name"] != item["name"]);
-            schemes.push(item);
-        }
-        if !c.preinstall {
-            let name = &c.t["windowsTerminal"]["schemeName"];
-            ensure!(name.is_string(), "Missing Terminal scheme name");
-            if !schemes.iter().any(|s| &s["name"] == name) {
-                schemes.push(scheme(&c.t));
-            }
-            ensure!(
-                wt["profiles"].is_null() || wt["profiles"].is_object(),
-                "Invalid Terminal profiles"
-            );
-            let defaults = &mut wt["profiles"]["defaults"];
-            if defaults.is_string() || defaults.is_null() {
-                *defaults = json!({});
-            }
-            ensure!(defaults.is_object(), "Invalid Terminal defaults");
-            defaults["colorScheme"] = name.clone();
-        }
+        theme_terminal(c, &mut wt, &mut schemes)?;
     }
     if schemes.is_empty() && orig.get("schemes").is_none() {
         wt.as_object_mut().unwrap().remove("schemes");
@@ -692,13 +777,17 @@ mod tests {
         let raw = r#"// { "workbench.colorTheme":"ignored"
 { "nested":{"workbench.colorTheme":"other"}, /* "workbench.colorTheme":"ignored" */
   "workbench.colorTheme": "A\"B", "url":"https://example.org", }"#;
-        let (old, out) = edit_theme(raw, Some("C\"D"))?;
-        assert_eq!(old.as_deref(), Some("A\"B"));
+        let (old, out) = edit_setting(raw, THEME, Some(r#""C\"D""#))?;
+        assert_eq!(old.as_deref(), Some(r#""A\"B""#));
         assert_eq!(out, raw.replace(r#"A\"B"#, r#"C\"D"#));
         for original in ["{}", "{\r\n // keep\r\n \"test\":1,\r\n}"] {
-            let (_, applied) = edit_theme(original, Some("new"))?;
-            assert_eq!(edit_theme(&applied, None)?.1, original);
+            let (_, applied) = edit_setting(original, THEME, Some("\"new\""))?;
+            assert_eq!(edit_setting(&applied, THEME, None)?.1, original);
         }
+        let zed = r#"{ "a": 1, "theme": { "mode": "system", "light": ["x", 2], }, "b": true }"#;
+        let (old, out) = edit_setting(zed, "theme", Some("\"S\""))?;
+        assert_eq!(out, r#"{ "a": 1, "theme": "S", "b": true }"#);
+        assert_eq!(edit_setting(&out, "theme", old.as_deref())?.1, zed);
         Ok(())
     }
 
@@ -706,7 +795,13 @@ mod tests {
     fn restore_preserves_editor_changes() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut c = sandbox(tmp.path())?;
-        for (key, app) in [("cursor", "Cursor"), ("vscode", "Code")] {
+        for (key, app) in [
+            ("cursor", "Cursor"),
+            ("vscode", "Code"),
+            ("vscodium", "VSCodium"),
+            ("insiders", "Code - Insiders"),
+            ("windsurf", "Windsurf"),
+        ] {
             let path = c.roaming.join(app).join("User/settings.json");
             let raw = "{\n // mine\n \"size\":12\n}";
             write(&path, raw)?;
@@ -720,6 +815,44 @@ mod tests {
             c.restore = true;
             run(&c, key)?;
             assert_eq!(read(&path)?, raw.replace("12", "14"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn sublime_and_zed_leave_nothing_behind() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut c = sandbox(tmp.path())?;
+        for (key, dir, file, theme) in [
+            (
+                "sublime",
+                "Sublime Text",
+                "Packages/User/Preferences.sublime-settings",
+                "Packages/User/Samarchy.sublime-color-scheme",
+            ),
+            ("zed", "Zed", "settings.json", "themes/samarchy.json"),
+        ] {
+            let root = c.roaming.join(dir);
+            let (file, theme) = (root.join(file), root.join(theme));
+            c.restore = false;
+            run(&c, key)?;
+            assert!(!root.exists(), "{key} is not installed");
+            // Neither app writes its settings file until something is changed.
+            fs::create_dir_all(&root)?;
+            run(&c, key)?;
+            assert!(read(&file)?.contains("Samarchy"));
+            serde_json::from_str::<Value>(&read(&theme)?)?;
+            c.restore = true;
+            run(&c, key)?;
+            assert!(!file.exists() && !theme.exists());
+            // A theme picked in the app since then is not ours to undo.
+            c.restore = false;
+            run(&c, key)?;
+            let mine = read(&file)?.replace("Samarchy", "Mine");
+            write(&file, &mine)?;
+            c.restore = true;
+            run(&c, key)?;
+            assert_eq!(read(&file)?, mine);
         }
         Ok(())
     }

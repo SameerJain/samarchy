@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-thegreek-theme",
+  "foregroundBright": "#242424",
+  "extra": {
+    "orange": "#953b19"
+  }
+}

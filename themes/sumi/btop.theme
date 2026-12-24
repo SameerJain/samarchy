@@ -1,0 +1,62 @@
+# Sumi · silver, steel blue and silver mint
+theme[main_bg]="#030706"
+theme[main_fg]="#D5DAD9"
+theme[title]="#EEF1F0"
+theme[hi_fg]="#9FB4C6"
+theme[inactive_fg]="#7F908C"
+theme[graph_text]="#E2E6E4"
+theme[meter_bg]="#2B3030"
+theme[proc_misc]="#C4D0D3"
+
+# Panel borders and petrol dividers
+theme[cpu_box]="#7C90A8"
+theme[mem_box]="#7F908C"
+# Network border blends petrol and turquoise equally.
+theme[net_box]="#668D8B"
+theme[proc_box]="#697D94"
+theme[div_line]="#425759"
+
+# Process selection, tracking and status
+theme[selected_bg]="#2B3030"
+theme[selected_fg]="#EEF1F0"
+theme[followed_bg]="#0E1514"
+theme[followed_fg]="#CADDD2"
+theme[proc_pause_bg]="#FEF9EA"
+theme[proc_follow_bg]="#B5C8BD"
+theme[proc_banner_bg]="#9FB4C6"
+theme[proc_banner_fg]="#030706"
+
+# CPU and temperature
+theme[cpu_start]="#697D94"
+theme[cpu_mid]="#9FB4C6"
+theme[cpu_end]="#B3C9DB"
+theme[temp_start]="#7F908C"
+theme[temp_mid]="#C7BDAD"
+theme[temp_end]="#FEF9EA"
+
+# Memory and storage
+theme[free_start]="#7F908C"
+theme[free_mid]="#B5C8BD"
+theme[free_end]="#CADDD2"
+theme[cached_start]="#7C90A8"
+theme[cached_mid]="#9FB4C6"
+theme[cached_end]="#C4D0D3"
+theme[available_start]="#697D94"
+theme[available_mid]="#B9C2C0"
+theme[available_end]="#E2E6E4"
+theme[used_start]="#989084"
+theme[used_mid]="#C7BDAD"
+theme[used_end]="#FEF9EA"
+
+# Network
+theme[download_start]="#697D94"
+theme[download_mid]="#89C2BD"
+theme[download_end]="#9DD7D2"
+theme[upload_start]="#989084"
+theme[upload_mid]="#C7BDAD"
+theme[upload_end]="#FFFCF5"
+
+# Processes
+theme[process_start]="#7F908C"
+theme[process_mid]="#B9C2C0"
+theme[process_end]="#D5DAD9"

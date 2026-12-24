@@ -20,7 +20,9 @@ const MARK: &str = "# created by Samarchy for Windows";
 const OLD_MARK: &str = "# created by Omarchy for Windows";
 fn marked(text: &str) -> bool {
     // Files written before the rebrand carry the old header.
-    text.lines().next().is_some_and(|l| l == MARK || l == OLD_MARK)
+    text.lines()
+        .next()
+        .is_some_and(|l| l == MARK || l == OLD_MARK)
 }
 const ANSI: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
@@ -522,9 +524,8 @@ fn starship(c: &Context) -> Result<()> {
         return Ok(());
     }
     let old = read(&path)?;
-    let select = Regex::new(
-        r#"(?m)^[ \t]*palette[ \t]*=[ \t]*["'](?:samarchy|omarchy)["'][ \t]*\r?\n?"#,
-    )?;
+    let select =
+        Regex::new(r#"(?m)^[ \t]*palette[ \t]*=[ \t]*["'](?:samarchy|omarchy)["'][ \t]*\r?\n?"#)?;
     let block = Regex::new(
         r##"(?m)^# >>> (?:Samarchy|Omarchy) [^\r\n]*palette <<<\r?\n(?:\[palettes\.(?:samarchy|omarchy)\]\r?\n|[a-zA-Z_]+ = "#[0-9a-fA-F]{6}"\r?\n?)*"##,
     )?;
@@ -779,11 +780,7 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             if themes.is_dir() {
                 for item in fs::read_dir(&themes)? {
                     let item = item?;
-                    if item
-                        .file_name()
-                        .to_string_lossy()
-                        .starts_with("omarchy-")
-                    {
+                    if item.file_name().to_string_lossy().starts_with("omarchy-") {
                         fs::remove_file(item.path())?;
                     }
                 }
@@ -806,9 +803,9 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             if claude {
                 v == "custom:samarchy" || v == "custom:omarchy"
             } else {
-                v["name"].as_str().is_some_and(|n| {
-                    n.starts_with("samarchy-") || n.starts_with("omarchy-")
-                })
+                v["name"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("samarchy-") || n.starts_with("omarchy-"))
             }
         }) {
             None

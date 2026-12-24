@@ -28,6 +28,52 @@
     ]
   },
   {
+    "key": "vscodium",
+    "label": "VSCodium",
+    "paths": [
+      "APPDATA\\VSCodium\\User\\settings.json"
+    ]
+  },
+  {
+    "key": "insiders",
+    "label": "VS Code Insiders",
+    "paths": [
+      "APPDATA\\Code - Insiders\\User\\settings.json"
+    ]
+  },
+  {
+    "key": "windsurf",
+    "label": "Windsurf",
+    "paths": [
+      "APPDATA\\Windsurf\\User\\settings.json"
+    ]
+  },
+  {
+    "key": "sublime",
+    "label": "Sublime Text",
+    "note": "Editor colors. Pick the Adaptive theme once to match the whole window.",
+    "paths": [
+      "APPDATA\\Sublime Text",
+      "APPDATA\\Sublime Text 3"
+    ]
+  },
+  {
+    "key": "zed",
+    "label": "Zed",
+    "paths": [
+      "APPDATA\\Zed"
+    ]
+  },
+  {
+    "key": "notepadpp",
+    "label": "Notepad++",
+    "restart": true,
+    "note": "Close Notepad++ for the first switch, and when going between light and dark.",
+    "paths": [
+      "APPDATA\\Notepad++\\config.xml"
+    ]
+  },
+  {
     "key": "chrome",
     "label": "Chrome",
     "note": "Recolors open windows live. Windows asks for admin the first time only",
@@ -87,6 +133,33 @@
     "note": "Restart Firefox to load userChrome.css",
     "paths": [
       "APPDATA\\Mozilla\\Firefox\\profiles.ini"
+    ]
+  },
+  {
+    "key": "librewolf",
+    "label": "LibreWolf",
+    "restart": true,
+    "note": "Restart LibreWolf to load userChrome.css",
+    "paths": [
+      "APPDATA\\librewolf\\profiles.ini"
+    ]
+  },
+  {
+    "key": "waterfox",
+    "label": "Waterfox",
+    "restart": true,
+    "note": "Restart Waterfox to load userChrome.css",
+    "paths": [
+      "APPDATA\\Waterfox\\profiles.ini"
+    ]
+  },
+  {
+    "key": "floorp",
+    "label": "Floorp",
+    "restart": true,
+    "note": "Restart Floorp to load userChrome.css",
+    "paths": [
+      "APPDATA\\Floorp\\profiles.ini"
     ]
   },
   {
@@ -211,6 +284,16 @@
     "note": "Reopen qBittorrent to load the theme. The first switch needs it closed.",
     "paths": [
       "APPDATA\\qBittorrent\\qBittorrent.ini"
+    ]
+  },
+  {
+    "key": "obs",
+    "label": "OBS Studio",
+    "restart": true,
+    "note": "Reopen OBS to load the theme. The first switch needs it closed.",
+    "paths": [
+      "APPDATA\\obs-studio\\user.ini",
+      "APPDATA\\obs-studio\\global.ini"
     ]
   },
   {

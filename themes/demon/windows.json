@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-demon-theme",
+  "foregroundBright": "#e0d4c2",
+  "extra": {
+    "orange": "#ff4500"
+  }
+}

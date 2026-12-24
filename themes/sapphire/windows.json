@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-sapphire-theme",
+  "foregroundBright": "#e0f7fa",
+  "extra": {
+    "orange": "#ffa69e"
+  }
+}

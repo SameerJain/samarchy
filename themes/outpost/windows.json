@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/simoz/omarchy-outpost-theme",
+  "foregroundBright": "#fff2d5",
+  "extra": {
+    "orange": "#d7a06c"
+  }
+}

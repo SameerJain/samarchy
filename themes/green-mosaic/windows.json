@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/erikrjohansson/omarchy-green-mosaic-theme",
+  "foregroundBright": "#293c30",
+  "extra": {
+    "orange": "#62755e"
+  }
+}

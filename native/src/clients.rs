@@ -1,4 +1,4 @@
-use crate::{Context, backup, read, render, restore, write};
+use crate::{Context, backup, original, read, render, restore, write};
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -15,6 +15,7 @@ pub fn run(c: &Context, key: &str) -> Result<()> {
         "discord" => discord(c),
         "obsidian" => obsidian(c),
         "qbittorrent" => qbittorrent(c),
+        "obs" => obs(c),
         "flow" | "powertoys" => launcher(c, key),
         _ => bail!("Unknown client: {key}"),
     }
@@ -32,22 +33,18 @@ fn settings(path: &Path) -> Result<Value> {
     if !path.try_exists()? {
         return Ok(json!({}));
     }
-    let value: Value = serde_json::from_str(&read(path)?)
-        .with_context(|| format!("Invalid JSON in {}", path.display()))?;
+    parse(path, &read(path)?)
+}
+
+fn parse(path: &Path, raw: &str) -> Result<Value> {
+    let value: Value =
+        serde_json::from_str(raw).with_context(|| format!("Invalid JSON in {}", path.display()))?;
     ensure!(value.is_object(), "Expected object in {}", path.display());
     Ok(value)
 }
 
-fn original(path: &Path) -> Result<Option<Value>> {
-    for suffix in [".bak-samarchy", ".bak-omarchy"] {
-        let mut name = path.as_os_str().to_owned();
-        name.push(suffix);
-        let path = Path::new(&name);
-        if let Some(v) = path.try_exists()?.then(|| settings(path)).transpose()? {
-            return Ok(Some(v));
-        }
-    }
-    Ok(None)
+fn original_json(path: &Path) -> Result<Option<Value>> {
+    original(path)?.map(|raw| parse(path, &raw)).transpose()
 }
 
 fn reset(obj: &mut Value, key: &str, old: &Value) {
@@ -112,7 +109,11 @@ fn launcher(c: &Context, key: &str) -> Result<()> {
     if !flow && c.restore && restore(&path)? {
         return Ok(());
     }
-    let old = if c.restore { original(&path)? } else { None };
+    let old = if c.restore {
+        original_json(&path)?
+    } else {
+        None
+    };
     let fallback = if c.restore && old.is_none() {
         baseline(
             c,
@@ -164,8 +165,7 @@ fn switch_list(
     items.retain(|item| {
         !item.as_str().is_some_and(|name| {
             let name = name.to_ascii_lowercase();
-            (name.starts_with(prefix)
-                || (!old_prefix.is_empty() && name.starts_with(old_prefix)))
+            (name.starts_with(prefix) || (!old_prefix.is_empty() && name.starts_with(old_prefix)))
                 && name.ends_with(suffix)
         })
     });
@@ -214,11 +214,7 @@ fn obsidian(c: &Context) -> Result<()> {
             // Prune pre-rebrand snippets.
             for entry in fs::read_dir(dir.join("snippets"))? {
                 let entry = entry?;
-                if entry
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("omarchy-")
-                {
+                if entry.file_name().to_string_lossy().starts_with("omarchy-") {
                     fs::remove_file(entry.path())?;
                 }
             }
@@ -234,7 +230,7 @@ fn obsidian(c: &Context) -> Result<()> {
             continue;
         }
         let old = if c.restore {
-            original(&appearance)?
+            original_json(&appearance)?
         } else {
             None
         };
@@ -259,7 +255,11 @@ fn obsidian(c: &Context) -> Result<()> {
         })?;
         let app = dir.join("app.json");
         if app.is_file() {
-            let old = if c.restore { original(&app)? } else { None };
+            let old = if c.restore {
+                original_json(&app)?
+            } else {
+                None
+            };
             edit(c, &app, &mut client, |v| {
                 if !c.restore {
                     v["baseTheme"] = json!(mode(c));
@@ -494,42 +494,92 @@ fn qb_ini(ini: &str, path: &str) -> String {
     }
 }
 
-fn qbittorrent(c: &Context) -> Result<()> {
-    let dir = c.roaming.join("qBittorrent");
-    let ini = dir.join("qBittorrent.ini");
-    if !ini.is_file() {
-        return Ok(());
-    }
-    let theme = dir.join("samarchy-theme");
-    let config = theme.join("config.json");
-    let sheet = theme.join("stylesheet.qss");
-    let closed = || -> Result<()> {
-        ensure!(
-            c.test || Client::new(&["qbittorrent.exe"]).running()?.is_empty(),
-            "Quit qBittorrent from the tray and retry"
-        );
-        Ok(())
+pub fn is_open(c: &Context, exe: &'static [&'static str]) -> Result<bool> {
+    Ok(!c.test && !Client::new(exe).running()?.is_empty())
+}
+
+/// Returns the old value and the edited text. Without a wanted value the key is removed.
+fn edit_ini(raw: &str, section: &str, key: &str, wanted: Option<&str>) -> (Option<String>, String) {
+    let header = format!("[{section}]");
+    let line = wanted.map(|value| format!("{key}={value}\r\n"));
+    let mut lines: Vec<&str> = raw.split_inclusive('\n').collect();
+    let Some(start) = lines.iter().position(|l| l.trim() == header) else {
+        let added = line.map(|line| format!("\r\n{header}\r\n{line}"));
+        return (None, raw.to_owned() + &added.unwrap_or_default());
     };
-    if c.restore {
-        closed()?;
-        if restore(&ini)? {
-            // Remove our theme folder, and the pre-rebrand one.
-            for folder in [theme.clone(), dir.join("omarchy-theme")] {
-                if folder.is_dir() {
-                    for file in [folder.join("config.json"), folder.join("stylesheet.qss")] {
-                        if file.try_exists()? {
-                            fs::remove_file(file)?;
-                        }
-                    }
-                    if fs::read_dir(&folder)?.next().is_none() {
-                        fs::remove_dir(folder)?;
-                    }
-                }
-            }
-        }
+    let first = start + 1;
+    let found = lines[first..]
+        .iter()
+        .take_while(|l| !l.starts_with('['))
+        .position(|l| l.split_once('=').is_some_and(|(k, _)| k.trim() == key))
+        .map(|i| first + i);
+    let old = found
+        .and_then(|i| lines.remove(i).split_once('='))
+        .map(|(_, value)| value.trim().to_owned());
+    if let Some(line) = &line {
+        lines.insert(found.unwrap_or(first), line);
+    }
+    (old, lines.concat())
+}
+
+fn obs(c: &Context) -> Result<()> {
+    const ID: &str = "com.samarchy.Theme";
+    let dir = c.roaming.join("obs-studio");
+    // OBS 31 moved this setting from global.ini to user.ini.
+    let files = [dir.join("user.ini"), dir.join("global.ini")];
+    let Some(ini) = files.iter().find(|file| file.is_file()) else {
+        return Ok(());
+    };
+    let theme = dir.join("themes/Samarchy.ovt");
+    if !c.restore {
+        let (parent, dark) = match mode(c) {
+            "light" => ("com.obsproject.Yami.Light", "false"),
+            _ => ("com.obsproject.Yami", "true"),
+        };
+        let text = render(c, "obs.ovt.tpl")?
+            .replace("PARENT", parent)
+            .replace("IS_DARK", dark);
+        write(&theme, text)?;
+    }
+    let raw = read(ini)?;
+    let chosen = |text: &str| edit_ini(text, "Appearance", "Theme", None).0;
+    let current = chosen(&raw);
+    let wanted = if !c.restore {
+        Some(ID.to_owned())
+    } else if current.as_deref() == Some(ID) {
+        original(ini)?.and_then(|text| chosen(&text))
+    } else {
+        current.clone()
+    };
+    if wanted != current {
+        ensure!(!is_open(c, &["obs64.exe"])?, "Close OBS Studio and retry");
+        backup(ini)?;
+        let (_, next) = edit_ini(&raw, "Appearance", "Theme", wanted.as_deref());
+        write(ini, next)?;
+    }
+    if c.restore && theme.is_file() {
+        fs::remove_file(theme)?;
+    }
+    Ok(())
+}
+
+fn remove_qb_theme(folder: &Path) -> Result<()> {
+    if !folder.is_dir() {
         return Ok(());
     }
-    let t = &c.t;
+    for name in ["config.json", "stylesheet.qss"] {
+        let file = folder.join(name);
+        if file.try_exists()? {
+            fs::remove_file(file)?;
+        }
+    }
+    if fs::read_dir(folder)?.next().is_none() {
+        fs::remove_dir(folder)?;
+    }
+    Ok(())
+}
+
+fn qb_colors(t: &Value) -> Value {
     let mut colors = json!({"Palette.Mid": t["extra"]["border"]});
     for (color, keys) in [
         ("background", "Palette.Window Palette.Base Palette.Button"),
@@ -575,9 +625,37 @@ fn qbittorrent(c: &Context) -> Result<()> {
             colors[key] = t[color].clone();
         }
     }
+    colors
+}
+
+fn qbittorrent(c: &Context) -> Result<()> {
+    let dir = c.roaming.join("qBittorrent");
+    let ini = dir.join("qBittorrent.ini");
+    if !ini.is_file() {
+        return Ok(());
+    }
+    let theme = dir.join("samarchy-theme");
+    let config = theme.join("config.json");
+    let sheet = theme.join("stylesheet.qss");
+    let closed = || -> Result<()> {
+        ensure!(
+            !is_open(c, &["qbittorrent.exe"])?,
+            "Quit qBittorrent from the tray and retry"
+        );
+        Ok(())
+    };
+    if c.restore {
+        closed()?;
+        if restore(&ini)? {
+            remove_qb_theme(&theme)?;
+            remove_qb_theme(&dir.join("omarchy-theme"))?;
+        }
+        return Ok(());
+    }
+    let t = &c.t;
     write(
         &config,
-        serde_json::to_vec_pretty(&json!({"colors": colors}))?,
+        serde_json::to_vec_pretty(&json!({"colors": qb_colors(t)}))?,
     )?;
     let get = |k: &str| t[k].as_str().unwrap_or_default();
     write(
@@ -598,18 +676,8 @@ fn qbittorrent(c: &Context) -> Result<()> {
         backup(&ini)?;
         write(ini, next)?;
     }
-    let legacy = dir.join("omarchy-theme");
-    if legacy.is_dir() {
-        for file in [legacy.join("config.json"), legacy.join("stylesheet.qss")] {
-            if file.try_exists()? {
-                fs::remove_file(file)?;
-            }
-        }
-        if fs::read_dir(&legacy)?.next().is_none() {
-            fs::remove_dir(legacy)?;
-        }
-    }
-    Ok(())
+    // The folder's name before the rebrand.
+    remove_qb_theme(&dir.join("omarchy-theme"))
 }
 
 fn discord_css(t: &Value) -> Result<String> {
@@ -698,6 +766,75 @@ fn discord_css(t: &Value) -> Result<String> {
     Ok(css)
 }
 
+fn betterdiscord_theme(c: &Context, dir: &Path, client: &mut Client) -> Result<()> {
+    let data = dir.join("data");
+    if !data.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(data)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        edit(c, &entry.path().join("themes.json"), client, |v| {
+            v.as_object_mut().unwrap().retain(|key, _| {
+                let key = key.to_ascii_lowercase();
+                !key.starts_with("samarchy") && !key.starts_with("omarchy")
+            });
+            if !c.restore {
+                v["Samarchy"] = json!(true);
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+// Vesktop and Equicord share these settings.
+fn vencord_theme(c: &Context, dir: &Path, client: &mut Client) -> Result<()> {
+    let path = dir.join("settings/settings.json");
+    let old = if c.restore {
+        original_json(&path)?.unwrap_or_default()
+    } else {
+        Value::Null
+    };
+    edit(c, &path, client, |v| {
+        let removed = switch_list(
+            v,
+            "enabledThemes",
+            "samarchy",
+            "omarchy",
+            ".css",
+            (!c.restore).then_some("samarchy.css"),
+            &old,
+        )?;
+        if c.restore {
+            if removed || !old.is_null() {
+                if let Some(plugins) = v.get_mut("plugins") {
+                    ensure!(plugins.is_object(), "Invalid plugins in {}", path.display());
+                    reset(plugins, "ClientTheme", &old["plugins"]);
+                    if plugins.as_object().unwrap().is_empty() && old.get("plugins").is_none() {
+                        v.as_object_mut().unwrap().remove("plugins");
+                    }
+                }
+            }
+        } else {
+            ensure!(
+                v["plugins"].is_null() || v["plugins"].is_object(),
+                "Invalid plugins in {}",
+                path.display()
+            );
+            let plugin = &mut v["plugins"]["ClientTheme"];
+            if plugin.is_null() {
+                *plugin = json!({"color":c.t["background"].as_str().unwrap_or_default().trim_start_matches('#')});
+            }
+            ensure!(plugin.is_object(), "Invalid ClientTheme");
+            plugin["enabled"] = json!(true);
+        }
+        Ok(())
+    })
+}
+
 fn discord(c: &Context) -> Result<()> {
     let has_phoenix = c.local.join("Discord-PhoenixData").is_dir();
     if has_phoenix {
@@ -744,69 +881,10 @@ fn discord(c: &Context) -> Result<()> {
             write(themes.join(format!("samarchy{suffix}")), &css)?;
         }
         if better {
-            let data = dir.join("data");
-            if !data.is_dir() {
-                continue;
-            }
-            for entry in fs::read_dir(data)? {
-                let entry = entry?;
-                if !entry.file_type()?.is_dir() {
-                    continue;
-                }
-                edit(c, &entry.path().join("themes.json"), &mut client, |v| {
-                    v.as_object_mut().unwrap().retain(|key, _| {
-                        let key = key.to_ascii_lowercase();
-                        !key.starts_with("samarchy") && !key.starts_with("omarchy")
-                    });
-                    if !c.restore {
-                        v["Samarchy"] = json!(true);
-                    }
-                    Ok(())
-                })?;
-            }
-            continue;
-        }
-        let path = dir.join("settings/settings.json");
-        let old = if c.restore {
-            original(&path)?.unwrap_or_default()
+            betterdiscord_theme(c, &dir, &mut client)?;
         } else {
-            Value::Null
-        };
-        edit(c, &path, &mut client, |v| {
-            let removed = switch_list(
-                v,
-                "enabledThemes",
-                "samarchy",
-                "omarchy",
-                ".css",
-                (!c.restore).then_some("samarchy.css"),
-                &old,
-            )?;
-            if c.restore {
-                if removed || !old.is_null() {
-                    if let Some(plugins) = v.get_mut("plugins") {
-                        ensure!(plugins.is_object(), "Invalid plugins in {}", path.display());
-                        reset(plugins, "ClientTheme", &old["plugins"]);
-                        if plugins.as_object().unwrap().is_empty() && old.get("plugins").is_none() {
-                            v.as_object_mut().unwrap().remove("plugins");
-                        }
-                    }
-                }
-            } else {
-                ensure!(
-                    v["plugins"].is_null() || v["plugins"].is_object(),
-                    "Invalid plugins in {}",
-                    path.display()
-                );
-                let plugin = &mut v["plugins"]["ClientTheme"];
-                if plugin.is_null() {
-                    *plugin = json!({"color":c.t["background"].as_str().unwrap_or_default().trim_start_matches('#')});
-                }
-                ensure!(plugin.is_object(), "Invalid ClientTheme");
-                plugin["enabled"] = json!(true);
-            }
-            Ok(())
-        })?;
+            vencord_theme(c, &dir, &mut client)?;
+        }
     }
     if !installed && !has_phoenix && !c.restore {
         let stage = c.root.join("integrations/discord/generated/samarchy.css");
@@ -838,6 +916,22 @@ mod tests {
             preinstall: false,
             wallpaper: String::new(),
         }
+    }
+
+    #[test]
+    fn ini_edit_only_touches_its_own_key() {
+        let raw = "[A]\r\nx=1\r\n[B]\r\nTheme=other\r\n";
+        let (old, set) = edit_ini(raw, "A", "Theme", Some("New"));
+        assert_eq!(old, None);
+        assert_eq!(set, "[A]\r\nTheme=New\r\nx=1\r\n[B]\r\nTheme=other\r\n");
+        let (old, replaced) = edit_ini(&set, "A", "Theme", Some("Newer"));
+        assert_eq!(old.as_deref(), Some("New"));
+        assert_eq!(edit_ini(&replaced, "A", "Theme", None).1, raw);
+        assert_eq!(edit_ini("x\r\n", "A", "k", None).1, "x\r\n");
+        assert_eq!(
+            edit_ini("x\r\n", "A", "k", Some("v")).1,
+            "x\r\n\r\n[A]\r\nk=v\r\n"
+        );
     }
 
     #[test]
@@ -907,7 +1001,7 @@ mod tests {
         c.preinstall = true;
         run(&c, "obsidian")?;
         assert_eq!(read(&appearance)?, before);
-        assert!(original(&appearance)?.is_none());
+        assert!(original_json(&appearance)?.is_none());
         assert!(read(dir.join("snippets/samarchy-demo.css"))?.contains("#00ffff"));
         c.preinstall = false;
         run(&c, "obsidian")?;

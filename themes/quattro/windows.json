@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/AlexZeitler/omarchy-quattro-theme",
+  "foregroundBright": "#f9f5ea",
+  "extra": {
+    "orange": "#c2a36f"
+  }
+}

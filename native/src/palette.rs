@@ -17,11 +17,11 @@ const ANSI: [&str; 16] = [
     "brightCyan",
     "brightWhite",
 ];
-fn rgb(s: &str) -> [u8; 3] {
+pub fn rgb(s: &str) -> [u8; 3] {
     let n = u32::from_str_radix(s.trim_start_matches('#'), 16).unwrap_or_default();
     [(n >> 16) as u8, (n >> 8) as u8, n as u8]
 }
-fn blend(a: &str, b: &str, p: f64) -> String {
+pub fn blend(a: &str, b: &str, p: f64) -> String {
     let mut s = String::from("#");
     for (x, y) in rgb(a).into_iter().zip(rgb(b)) {
         s.push_str(&format!(
@@ -71,6 +71,7 @@ pub fn load(dir: &Path) -> Result<Value> {
         .join(" ");
     let mut t = json!({});
     let mut section = "";
+    let mut light = dir.join("light.mode").exists();
     for line in read(dir.join("colors.toml"))?.lines() {
         let line = line.trim();
         if line.starts_with('[') {
@@ -90,6 +91,7 @@ pub fn load(dir: &Path) -> Result<Value> {
             _ => continue,
         };
         let value = value.trim().trim_start_matches(['"', '\'']);
+        light |= key == "mode" && value.starts_with("light");
         if let Some(hex) = value
             .strip_prefix('#')
             .or_else(|| value.strip_prefix("0x"))
@@ -109,7 +111,23 @@ pub fn load(dir: &Path) -> Result<Value> {
             };
             t[&num] = t[alias].clone();
         }
-        t[*k] = t[num].clone();
+    }
+    // Omarchy 4 palettes name shades of the background and text instead of black and white.
+    for (dst, src) in [
+        ("color0", "background"),
+        ("color7", "foreground"),
+        ("color8", "muted"),
+        ("color15", "bright_foreground"),
+        ("selection_background", "selection"),
+        ("selection_foreground", "bright_foreground"),
+        ("cursor", "bright_foreground"),
+    ] {
+        if t[dst].is_null() {
+            t[dst] = t[src].clone();
+        }
+    }
+    for (i, k) in ANSI.iter().enumerate() {
+        t[*k] = t[format!("color{i}")].clone();
     }
     for (dst, src) in [
         ("accent", "blue"),
@@ -124,7 +142,6 @@ pub fn load(dir: &Path) -> Result<Value> {
     t["selectionForeground"] = t["selection_foreground"].clone();
     t["selectionBackground"] = t["selection_background"].clone();
     t["foregroundBright"] = t["foreground"].clone();
-    let light = dir.join("light.mode").exists();
     t["windows"] = json!({"personalizeAppsLight":light as u8,"personalizeSystemLight":light as u8,"colorPrevalence":(!light) as u8});
     t["flowLauncher"] = json!({"theme":if light{"Win11Light"}else{"Win11Dark"}});
     t["extra"] = json!({"border":t["color8"],"gutter":t["color8"],"orange":t["color3"],"purple":t["color5"],"teal":t["color6"]});
@@ -279,6 +296,37 @@ fn bundled() {
         all.iter().find(|t| t["name"] == "nord").unwrap()["background"],
         "#2e3440"
     );
+}
+
+#[test]
+fn omarchy_4_palettes() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().join("sample");
+    let mut text = String::from(
+        "mode = \"light\"\n\naccent = \"#1e66f5\"\nselection = \"#ccd0da\"\nmuted = \"#acb0be\"\n\
+         background = \"#eff1f5\"\nforeground = \"#4c4f69\"\nbright_foreground = \"#111111\"\n",
+    );
+    for (i, key) in ANSI[1..7].iter().enumerate() {
+        text.push_str(&format!(
+            "{key} = \"#11000{i}\"\nbright_{key} = \"#22000{i}\"\n"
+        ));
+    }
+    write(dir.join("colors.toml"), text)?;
+    let t = load(&dir)?;
+    for (key, want) in [
+        ("black", "#eff1f5"),
+        ("white", "#4c4f69"),
+        ("brightBlack", "#acb0be"),
+        ("brightWhite", "#111111"),
+        ("brightRed", "#220000"),
+        ("selectionBackground", "#ccd0da"),
+        ("selectionForeground", "#111111"),
+        ("cursor", "#111111"),
+    ] {
+        assert_eq!(t[key], want, "{key}");
+    }
+    assert_eq!(t["windows"]["personalizeAppsLight"], 1);
+    Ok(())
 }
 
 #[test]

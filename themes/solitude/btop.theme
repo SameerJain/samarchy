@@ -1,74 +1,93 @@
-# Omarchy Solitude for btop - generated from the Omarchy palette
-
-# Main bg
+# Main background, empty for terminal default, need to be empty if you want transparent background
 theme[main_bg]="#101315"
 
 # Main text color
 theme[main_fg]="#cacccc"
 
 # Title color for boxes
-theme[title]="#a5aeb4"
+theme[title]="#cacccc"
 
-# Higlight color for keyboard shortcuts
-theme[hi_fg]="#798186"
+# Highlight color for keyboard shortcuts
+theme[hi_fg]="#565d60"
 
 # Background color of selected item in processes box
-theme[selected_bg]="#343d41"
+theme[selected_bg]="#a3a6a7"
 
 # Foreground color of selected item in processes box
-theme[selected_fg]="#a5aeb4"
+theme[selected_fg]="#101315"
 
 # Color of inactive/disabled text
-theme[inactive_fg]="#4b4e55"
+theme[inactive_fg]="#565d60"
 
-# Misc colors for processes box
-theme[proc_misc]="#707070"
+# Color of text appearing on top of graphs, i.e uptime and current network graph scaling
+theme[graph_text]="#cbc2be"
 
-# Box outlines
+# Background color of the percentage meters
+theme[meter_bg]="#343d41"
+
+# Misc colors for processes box including mini cpu graphs, details memory graph and details status text
+theme[proc_misc]="#a3a6a7"
+
+# CPU, Memory, Network, Proc box outline colors
 theme[cpu_box]="#343d41"
 theme[mem_box]="#343d41"
 theme[net_box]="#343d41"
 theme[proc_box]="#343d41"
 
-# Box divider lines
+# Box divider line and small boxes line color
 theme[div_line]="#343d41"
 
-# temp graph colors
-theme[temp_start]="#9fa5a9"
-theme[temp_mid]="#d9dbdc"
-theme[temp_end]="#565d60"
+# Temperature graph color (Normal -> Warm -> Hot)
+theme[temp_start]="#d9dbdc"
+theme[temp_mid]="#9fa5a9"
+theme[temp_end]="#de6145"
 
-# cpu graph colors
-theme[cpu_start]="#9fa5a9"
-theme[cpu_mid]="#d9dbdc"
-theme[cpu_end]="#565d60"
+# CPU graph colors
+theme[cpu_start]="#d9dbdc"
+theme[cpu_mid]="#9fa5a9"
+theme[cpu_end]="#de6145"
 
-# free graph colors
-theme[free_start]="#9fa5a9"
-theme[free_mid]="#d9dbdc"
-theme[free_end]="#565d60"
+# Mem/Disk free meter
+theme[free_start]="#d9dbdc"
+theme[free_mid]="#9fa5a9"
+theme[free_end]="#de6145"
 
-# cached graph colors
-theme[cached_start]="#9fa5a9"
-theme[cached_mid]="#d9dbdc"
-theme[cached_end]="#565d60"
+# Mem/Disk cached meter
+theme[cached_start]="#d9dbdc"
+theme[cached_mid]="#a5aeb4"
+theme[cached_end]="#798186"
 
-# available graph colors
-theme[available_start]="#9fa5a9"
-theme[available_mid]="#d9dbdc"
-theme[available_end]="#565d60"
+# Mem/Disk available meter
+theme[available_start]="#d9dbdc"
+theme[available_mid]="#a5aeb4"
+theme[available_end]="#798186"
 
-# used graph colors
-theme[used_start]="#9fa5a9"
-theme[used_mid]="#d9dbdc"
-theme[used_end]="#565d60"
+# Mem/Disk used meter
+theme[used_start]="#d9dbdc"
+theme[used_mid]="#9fa5a9"
+theme[used_end]="#de6145"
 
-# download graph colors
-theme[download_start]="#9fa5a9"
-theme[download_mid]="#d9dbdc"
-theme[download_end]="#565d60"
+# Download graph colors
+theme[download_start]="#d9dbdc"
+theme[download_mid]="#9fa5a9"
+theme[download_end]="#de6145"
 
-# upload graph colors
-theme[upload_start]="#9fa5a9"
-theme[upload_mid]="#d9dbdc"
-theme[upload_end]="#565d60"
+# Upload graph colors
+theme[upload_start]="#d9dbdc"
+theme[upload_mid]="#9fa5a9"
+theme[upload_end]="#de6145"
+
+# Process box color gradient for threads, mem and cpu usage
+theme[process_start]="#d9dbdc"
+theme[process_mid]="#9fa5a9"
+theme[process_end]="#de6145"
+
+# Graph gradient colors
+theme[gradient_color_0]="#101315"
+theme[gradient_color_1]="#343d41"
+theme[gradient_color_2]="#4b4e55"
+theme[gradient_color_3]="#798186"
+theme[gradient_color_4]="#9fa5a9"
+theme[gradient_color_5]="#a5aeb4"
+theme[gradient_color_6]="#d9dbdc"
+theme[gradient_color_7]="#de6145"

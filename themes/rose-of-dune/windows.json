@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-roseofdune-theme",
+  "foregroundBright": "#35302a",
+  "extra": {
+    "orange": "#9b5625"
+  }
+}

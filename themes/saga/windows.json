@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-saga-theme",
+  "foregroundBright": "#fff6ff",
+  "extra": {
+    "orange": "#ffc79b"
+  }
+}

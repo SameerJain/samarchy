@@ -10,9 +10,11 @@ mod palette;
 use palette::{render, themes};
 mod clients;
 mod community;
+mod daily;
 mod desktop;
 mod editors;
 mod history;
+mod notepad;
 mod picker;
 mod setup;
 mod shell;
@@ -119,6 +121,15 @@ fn backup(path: impl AsRef<Path>) -> Result<()> {
     }
     Ok(())
 }
+/// The text of a file as it was before the first change.
+fn original(path: &Path) -> Result<Option<String>> {
+    for saved in [bak(path), old_bak(path)] {
+        if saved.try_exists()? {
+            return read(saved).map(Some);
+        }
+    }
+    Ok(None)
+}
 fn restore(path: impl AsRef<Path>) -> Result<bool> {
     let p = path.as_ref();
     let b = bak(p);
@@ -208,7 +219,15 @@ fn change(
             if preinstall {
                 if !matches!(
                     key,
-                    "terminal" | "vscode" | "cursor" | "obsidian" | "btop" | "opencode"
+                    "terminal"
+                        | "vscode"
+                        | "cursor"
+                        | "vscodium"
+                        | "insiders"
+                        | "windsurf"
+                        | "obsidian"
+                        | "btop"
+                        | "opencode"
                 ) {
                     continue;
                 }
@@ -270,10 +289,12 @@ fn context(
 fn run(c: &Context, key: &str) -> Result<()> {
     let action = match key {
         "windows" | "icons" | "console" | "office" => desktop::run,
-        "discord" | "obsidian" | "qbittorrent" | "flow" | "powertoys" => clients::run,
-        "vscode" | "cursor" | "jetbrains" | "nvim" | "terminal" => editors::run,
-        "chrome" | "chromium" | "edge" | "brave" | "firefox" | "zen" | "thunderbird"
-        | "omarchywm" | "rainmeter" | "spotify" => web::run,
+        "discord" | "obsidian" | "qbittorrent" | "flow" | "powertoys" | "obs" => clients::run,
+        "notepadpp" => return notepad::run(c),
+        "vscode" | "cursor" | "vscodium" | "insiders" | "windsurf" | "sublime" | "zed"
+        | "jetbrains" | "nvim" | "terminal" => editors::run,
+        "chrome" | "chromium" | "edge" | "brave" | "firefox" | "librewolf" | "waterfox"
+        | "floorp" | "zen" | "thunderbird" | "omarchywm" | "rainmeter" | "spotify" => web::run,
         _ => shell::run,
     };
     action(c, key)
@@ -309,6 +330,12 @@ fn start() -> Result<()> {
         return Ok(());
     }
     let has = |s: &str| args.iter().any(|a| a.eq_ignore_ascii_case(s));
+    // Before anything slow, so something shows as soon as the app is opened.
+    let card = if args.is_empty() || has("--picker") {
+        picker::opening_card()
+    } else {
+        None
+    };
     let arg = |s: &str| {
         args.windows(2)
             .find(|a| a[0].eq_ignore_ascii_case(s))
@@ -323,7 +350,7 @@ fn start() -> Result<()> {
         return Ok(());
     }
     if has("--picker") || has("--smoke") {
-        return picker::open(root, has("--smoke"));
+        return picker::open(root, has("--smoke"), card);
     }
     if has("--undo") {
         return history::undo(root, None, |s| println!("{s}")).map(|_| ());
@@ -349,7 +376,7 @@ fn start() -> Result<()> {
             |s| println!("{s}"),
         );
     }
-    tray::start(root)
+    tray::start(root, card)
 }
 fn main() {
     if let Err(e) = start() {

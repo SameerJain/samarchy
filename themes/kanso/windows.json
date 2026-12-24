@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-kanso-theme",
+  "foregroundBright": "#c5c9c7",
+  "extra": {
+    "orange": "#dca561"
+  }
+}

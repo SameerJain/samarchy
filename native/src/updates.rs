@@ -415,7 +415,8 @@ mod tests {
     #[test]
     #[ignore = "requires the packaged Windows release"]
     fn packaged_release_installs_in_sandbox() -> Result<()> {
-        let zip = PathBuf::from(env::var_os("SAMARCHY_RELEASE_ZIP").context("Missing release ZIP")?);
+        let zip =
+            PathBuf::from(env::var_os("SAMARCHY_RELEASE_ZIP").context("Missing release ZIP")?);
         let tmp = tempfile::tempdir()?;
         fs::copy(&zip, tmp.path().join("release.zip"))?;
         fs::copy(zip.with_extension("zip.sha256"), tmp.path().join("sha256"))?;

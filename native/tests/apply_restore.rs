@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const APPS: &str = "vscode,cursor,obsidian,firefox,zen,thunderbird,alacritty,wezterm,nvim,discord,terminal,opencode,claude,powertoys,starship,jetbrains,qbittorrent,flow,rainmeter,omarchywm";
+const APPS: &str = "vscode,cursor,obsidian,firefox,zen,thunderbird,alacritty,wezterm,nvim,discord,terminal,opencode,claude,powertoys,starship,jetbrains,qbittorrent,flow,rainmeter,omarchywm,vscodium,insiders,windsurf,sublime,zed,notepadpp,librewolf,waterfox,floorp,obs";
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -106,6 +106,50 @@ const FILES: &[(&str, &str)] = &[
     (
         "AppData/qBittorrent/qBittorrent.ini",
         "[Meta]\r\nMigrationVersion=8\r\n\r\n[Preferences]\r\nGeneral\\CloseToTrayNotified=true\r\n",
+    ),
+    (
+        "AppData/VSCodium/User/settings.json",
+        "{\n  \"workbench.colorTheme\": \"Monokai\"\n}\n",
+    ),
+    (
+        "AppData/Code - Insiders/User/settings.json",
+        "{\n  // insiders\n}\n",
+    ),
+    ("AppData/Windsurf/User/settings.json", "{}\n"),
+    (
+        "AppData/Sublime Text/Packages/User/Preferences.sublime-settings",
+        "{\n\t// mine\n\t\"font_size\": 11,\n\t\"color_scheme\": \"Monokai.sublime-color-scheme\",\n}\n",
+    ),
+    (
+        "AppData/Zed/settings.json",
+        "// Zed settings\n{\n  \"theme\": {\n    \"mode\": \"system\", // follow Windows\n    \"light\": \"One Light\",\n    \"dark\": \"One Dark\"\n  },\n  \"vim_mode\": true\n}\n",
+    ),
+    (
+        "AppData/Notepad++/config.xml",
+        "<NotepadPlus>\r\n    <GUIConfigs>\r\n        <GUIConfig name=\"ToolBar\" visible=\"yes\" />\r\n        <GUIConfig name=\"DarkMode\" enable=\"no\" colorTone=\"0\" customColorTop=\"2105376\" enableWindowsMode=\"yes\" darkThemeName=\"DarkModeDefault.xml\" lightThemeName=\"\" />\r\n    </GUIConfigs>\r\n</NotepadPlus>\r\n",
+    ),
+    (
+        "AppData/Notepad++/stylers.xml",
+        "<NotepadPlus>\r\n<LexerStyles><LexerType name=\"c\">\r\n<WordsStyle name=\"COMMENT LINE\" styleID=\"2\" fgColor=\"008000\" bgColor=\"FFFFFF\" fontStyle=\"0\" />\r\n</LexerType></LexerStyles>\r\n<GlobalStyles>\r\n<WidgetStyle name=\"Default Style\" styleID=\"32\" fgColor=\"000000\" bgColor=\"FFFFFF\" fontName=\"Courier New\" />\r\n<WidgetStyle name=\"Mark Style 1\" styleID=\"25\" bgColor=\"00FFFF\" />\r\n</GlobalStyles>\r\n</NotepadPlus>\r\n",
+    ),
+    (
+        "AppData/librewolf/profiles.ini",
+        "[Profile0]\nIsRelative=1\nPath=Profiles/l\n",
+    ),
+    ("AppData/librewolf/Profiles/l/prefs.js", "\n"),
+    (
+        "AppData/Waterfox/profiles.ini",
+        "[Profile0]\nIsRelative=1\nPath=Profiles/w\n",
+    ),
+    ("AppData/Waterfox/Profiles/w/prefs.js", "\n"),
+    (
+        "AppData/Floorp/profiles.ini",
+        "[Profile0]\nIsRelative=1\nPath=Profiles/f\n",
+    ),
+    ("AppData/Floorp/Profiles/f/prefs.js", "\n"),
+    (
+        "AppData/obs-studio/user.ini",
+        "[General]\r\nFirstRun=true\r\n\r\n[Appearance]\r\nFontScale=10\r\nTheme=com.obsproject.Yami.Rachni\r\n\r\n[Basic]\r\nProfile=Untitled\r\n",
     ),
     (
         "AppData/JetBrains/IntelliJIdea2024/options/colors.scheme.xml",
@@ -223,9 +267,8 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     let tmp = tempfile::tempdir().unwrap();
     let root = &tmp.path().join("sandbox");
     let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
-    let state = || -> Value {
-        serde_json::from_str(&read("LocalAppData/Samarchy/picker.json")).unwrap()
-    };
+    let state =
+        || -> Value { serde_json::from_str(&read("LocalAppData/Samarchy/picker.json")).unwrap() };
     let vault = root.join("Vault").to_string_lossy().replace('\\', "/");
     for (path, text) in FILES {
         let path: PathBuf = root.join(path);
@@ -267,6 +310,44 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     );
     assert!(!read("Home/.glzr/zebar/omarchy/styles.css").contains("#123456"));
     assert!(!read("Home/.glzr/glazewm/config.yaml").contains("#112233"));
+    for (file, text) in [
+        ("AppData/VSCodium/User/settings.json", "\"Nord\""),
+        ("AppData/Code - Insiders/User/settings.json", "\"Nord\""),
+        ("AppData/Windsurf/User/settings.json", "\"Nord\""),
+        (
+            "AppData/Sublime Text/Packages/User/Preferences.sublime-settings",
+            "\"color_scheme\": \"Samarchy.sublime-color-scheme\",",
+        ),
+        ("AppData/Zed/settings.json", "\"theme\": \"Samarchy\",\n"),
+        (
+            "AppData/Notepad++/config.xml",
+            r#"name="DarkMode" enable="yes" colorTone="32" customColorTop="4207662" enableWindowsMode="no" darkThemeName="Samarchy.xml""#,
+        ),
+        (
+            "AppData/Notepad++/themes/Samarchy.xml",
+            r#"fgColor="D8DEE9" bgColor="2E3440" fontName="Courier New""#,
+        ),
+        (
+            "AppData/Notepad++/themes/Samarchy.xml",
+            r#"bgColor="00FFFF""#,
+        ),
+        (
+            "AppData/librewolf/Profiles/l/chrome/userChrome.css",
+            "#2e3440",
+        ),
+        (
+            "AppData/Waterfox/Profiles/w/chrome/userChrome.css",
+            "#2e3440",
+        ),
+        ("AppData/Floorp/Profiles/f/chrome/userChrome.css", "#2e3440"),
+        ("AppData/obs-studio/user.ini", "Theme=com.samarchy.Theme"),
+        (
+            "AppData/obs-studio/themes/Samarchy.ovt",
+            "extends: 'com.obsproject.Yami';",
+        ),
+    ] {
+        assert!(read(file).contains(text), "{file} is missing {text}");
+    }
 
     run(root, false, &["-Theme", "nord"]);
     let again = snapshot(root);
@@ -283,6 +364,8 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     assert_eq!(p["health"]["flow"]["status"], "ok");
     assert_eq!(p["wallpapers"]["nord"], "keep");
     assert!(!nord.is_match(&read(&icls)));
+    assert!(read("AppData/Notepad++/config.xml").contains(r#"enable="no""#));
+    assert!(read("AppData/obs-studio/themes/Samarchy.ovt").contains("Yami.Light"));
 
     run(root, true, &["--undo"]);
     let p = state();
@@ -298,4 +381,14 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
         .filter(|k| original.get(*k) != after.get(*k))
         .collect();
     assert!(lost.is_empty(), "restore did not give back {lost:?}");
+    let left: Vec<_> = after
+        .keys()
+        .filter(|k| {
+            ["Sublime", "Zed", "Notepad++", "obs-studio"]
+                .iter()
+                .any(|app| k.contains(app))
+                && !original.contains_key(*k)
+        })
+        .collect();
+    assert!(left.is_empty(), "restore left {left:?}");
 }

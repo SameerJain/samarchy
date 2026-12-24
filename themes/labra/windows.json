@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-labra-theme",
+  "foregroundBright": "#dee1c8",
+  "extra": {
+    "orange": "#f37276"
+  }
+}

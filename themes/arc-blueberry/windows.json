@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/vale-c/omarchy-arc-blueberry",
+  "foregroundBright": "#ffffff",
+  "extra": {
+    "orange": "#e9954f"
+  }
+}

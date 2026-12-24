@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.5
+
+- Ten more apps: Notepad++, Sublime Text, Zed, OBS Studio, VSCodium, VS Code Insiders, Windsurf, LibreWolf, Waterfox and Floorp. They were tested with sample settings, not yet with the apps installed, so please report anything that looks wrong.
+- 46 more community themes, for 134 in total.
+- The picker now previews a browser, Discord, Obsidian and Spotify as well as Terminal and VS Code. Choose one from the list above the preview.
+- Choose what time the daily random theme changes, next to **New random theme every day** in the picker. It stays at midnight until you change it. If your PC is off at that time, the theme changes the next time you sign in.
+- The loading card now appears as soon as you open Samarchy, and stays until the picker is ready.
+- Type `light` or `dark` in the search box to see only light or dark themes.
+- **Install theme** now reads the new Omarchy 4 palettes correctly. Before, they lost some colors, and light themes were treated as dark.
+- Last Horizon and Solitude use their own VS Code and btop themes. Catppuccin works with current versions of its Neovim plugin.
+
 ## 3.0.4
 
 - A small loading card now appears while Samarchy opens, and the picker opens in the middle of your main screen.

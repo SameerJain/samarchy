@@ -1,7 +1,8 @@
-use crate::{Context, backup, read, write};
+use crate::{Context, backup, original, read, write};
 use anyhow::{Result, ensure};
 use regex::{Captures, Regex};
 use std::{
+    collections::BTreeSet,
     env, fs, io,
     os::windows::{ffi::OsStrExt, process::CommandExt},
     path::{Path, PathBuf},
@@ -19,6 +20,9 @@ use winreg::{RegKey, enums::*};
 pub fn run(c: &Context, key: &str) -> Result<()> {
     match key {
         "firefox" => mozilla(c, "Mozilla/Firefox", "Firefox"),
+        "librewolf" => mozilla(c, "librewolf", "LibreWolf"),
+        "waterfox" => mozilla(c, "Waterfox", "Waterfox"),
+        "floorp" => mozilla(c, "Floorp", "Floorp"),
         "zen" => mozilla(c, "zen", "Zen Browser"),
         "thunderbird" => mozilla(c, "Thunderbird", "Thunderbird"),
         "omarchywm" => desktop(c),
@@ -43,29 +47,71 @@ fn append(text: &mut String, block: &str) {
 
 const ENABLE: &str = r#"user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);"#;
 
+const CHROME_RULES: &str = r#"#navigator-toolbox, #zen-sidebar-top-buttons, #zen-tabs-wrapper, #sidebar-box, #sidebar-header, #sidebar-search-container { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; }
+#nav-bar, #PersonalToolbar, #TabsToolbar { background: var(--samarchy-bg) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-selection) !important; }
+.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected] { background: var(--samarchy-selection) !important; color: var(--samarchy-fg) !important; }
+.tabbrowser-tab[selected] .tab-label, .tabbrowser-tab[visuallyselected] .tab-label, #zen-sidebar-top-buttons toolbarbutton:hover { color: var(--samarchy-accent) !important; }
+#urlbar, #searchbar, .urlbar-input-container { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-selection) !important; }
+#unifiedToolbar, #spacesToolbar, #folderPane, #threadPane, #messengerBody { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; }
+#statuspanel-label { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-accent) !important; }"#;
+
 fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
     let root = c.roaming.join(dir);
-    let ini = root.join("profiles.ini");
-    if !ini.is_file() {
+    if !root.join("profiles.ini").is_file() {
         return Ok(());
     }
     let start = format!("/* >>> Samarchy Theme Picker Windows: {label} >>> */");
     let end = format!("/* <<< Samarchy Theme Picker Windows: {label} <<< */");
-    // Pre-rebrand blocks used the Omarchy name; strip those too.
-    let old_start = format!("/* >>> Omarchy Theme Picker Windows: {label} >>> */");
-    let old_end = format!("/* <<< Omarchy Theme Picker Windows: {label} <<< */");
-    let marker = Regex::new(&format!(
-        r"(?s)(?:{}|{}).*?(?:{}|{})\r?\n?",
-        regex::escape(&start),
-        regex::escape(&old_start),
-        regex::escape(&end),
-        regex::escape(&old_end)
-    ))?;
-    let pref = Regex::new(
-        r#"(?m)^[ \t]*user_pref\("toolkit\.legacyUserProfileCustomizations\.stylesheets",\s*[^;\r\n]+\);"#,
+    // Blocks written before the rename say Omarchy.
+    let ours = Regex::new(
+        &format!(
+            "(?s){}.*?{}\\r?\\n?",
+            regex::escape(&start),
+            regex::escape(&end)
+        )
+        .replace("Samarchy", "(?:Sam|Om)archy"),
     )?;
-    let mut seen = std::collections::HashSet::new();
-    for line in read(ini)?.lines() {
+    for profile in mozilla_profiles(c, &root)? {
+        let css = profile.join("chrome/userChrome.css");
+        let prefs = profile.join("prefs.js");
+        let old_css = if css.try_exists()? {
+            read(&css)?
+        } else {
+            String::new()
+        };
+        let old_prefs = read(&prefs)?;
+        let mut new_css = ours.replace_all(&old_css, "").into_owned();
+        let new_prefs;
+        if c.restore {
+            if new_css != old_css
+                && let Some(saved) = original(&css)?
+            {
+                new_css = without_added_newline(new_css, &saved);
+            }
+            new_prefs = match original(&prefs)? {
+                Some(saved) => restored_prefs(&old_prefs, &saved)?,
+                None => old_prefs.clone(),
+            };
+        } else {
+            backup(&css)?;
+            backup(&prefs)?;
+            let block = format!("{start}\n{}\n{CHROME_RULES}\n{end}", chrome_colors(c));
+            append(&mut new_css, &block.replace('\n', "\r\n"));
+            new_prefs = with_pref(&old_prefs, ENABLE)?;
+        }
+        if new_css != old_css {
+            write(css, new_css)?;
+        }
+        if new_prefs != old_prefs {
+            write(prefs, new_prefs)?;
+        }
+    }
+    Ok(())
+}
+
+fn mozilla_profiles(c: &Context, root: &Path) -> Result<BTreeSet<PathBuf>> {
+    let mut profiles = BTreeSet::new();
+    for line in read(root.join("profiles.ini"))?.lines() {
         let Some((key, path)) = line.split_once('=') else {
             continue;
         };
@@ -73,100 +119,67 @@ fn mozilla(c: &Context, dir: &str, label: &str) -> Result<()> {
             continue;
         }
         let profile = root.join(path.trim());
-        let prefs = profile.join("prefs.js");
-        if !prefs.is_file() || !seen.insert(profile.clone()) {
+        if !profile.join("prefs.js").is_file() {
             continue;
         }
-        if c.test
-            && !profile
+        // A profile can live anywhere, so tests must stay inside their sandbox.
+        if !c.test
+            || profile
                 .canonicalize()?
                 .starts_with(c.roaming.canonicalize()?)
         {
-            continue;
-        }
-        let css = profile.join("chrome/userChrome.css");
-        let current = if css.try_exists()? {
-            read(&css)?
-        } else {
-            String::new()
-        };
-        let mut next = marker.replace_all(&current, "").into_owned();
-        let original = read(&prefs)?;
-        let mut updated = original.clone();
-        if c.restore {
-            let saved = profile.join("prefs.js.bak-samarchy");
-            let saved = if saved.is_file() {
-                saved
-            } else {
-                profile.join("prefs.js.bak-omarchy")
-            };
-            if saved.is_file() {
-                let old = read(saved)?;
-                if let Some(m) = pref.find(&old) {
-                    if pref.is_match(&original) {
-                        updated = pref
-                            .replace_all(&original, regex::NoExpand(m.as_str()))
-                            .into_owned();
-                    } else {
-                        append(&mut updated, m.as_str());
-                    }
-                } else {
-                    updated = Regex::new(&format!(r"{}\r?\n?", pref.as_str()))?
-                        .replace_all(&original, "")
-                        .into_owned();
-                }
-                if !old.ends_with('\n') && updated == format!("{old}\r\n") {
-                    updated = old;
-                }
-            }
-            let saved = profile.join("chrome/userChrome.css.bak-samarchy");
-            let saved = if saved.is_file() {
-                saved
-            } else {
-                profile.join("chrome/userChrome.css.bak-omarchy")
-            };
-            if current != next && saved.is_file() {
-                let old = read(saved)?;
-                if !old.ends_with('\n') && next == format!("{old}\r\n") {
-                    next = old;
-                }
-            }
-        } else {
-            backup(&css)?;
-            backup(&prefs)?;
-            let block = format!(
-                "{start}\n:root {{ --samarchy-bg: {}; --samarchy-bg-dark: {}; --samarchy-fg: {}; --samarchy-accent: {}; --samarchy-selection: {}; }}",
-                value(c, "background"),
-                value(c, "backgroundDark"),
-                value(c, "foregroundBright"),
-                value(c, "accent"),
-                value(c, "selectionBackground")
-            );
-            let rules = r#"#navigator-toolbox, #zen-sidebar-top-buttons, #zen-tabs-wrapper, #sidebar-box, #sidebar-header, #sidebar-search-container { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; }
-#nav-bar, #PersonalToolbar, #TabsToolbar { background: var(--samarchy-bg) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-selection) !important; }
-.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected] { background: var(--samarchy-selection) !important; color: var(--samarchy-fg) !important; }
-.tabbrowser-tab[selected] .tab-label, .tabbrowser-tab[visuallyselected] .tab-label, #zen-sidebar-top-buttons toolbarbutton:hover { color: var(--samarchy-accent) !important; }
-#urlbar, #searchbar, .urlbar-input-container { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-selection) !important; }
-#unifiedToolbar, #spacesToolbar, #folderPane, #threadPane, #messengerBody { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; }
-#statuspanel-label { background: var(--samarchy-bg-dark) !important; color: var(--samarchy-fg) !important; border-color: var(--samarchy-accent) !important; }"#;
-            append(
-                &mut next,
-                &format!("{block}\n{rules}\n{end}").replace('\n', "\r\n"),
-            );
-            if pref.is_match(&original) {
-                updated = pref.replace_all(&original, ENABLE).into_owned();
-            } else {
-                append(&mut updated, ENABLE);
-            }
-        }
-        if current != next {
-            write(css, next)?;
-        }
-        if original != updated {
-            write(prefs, updated)?;
+            profiles.insert(profile);
         }
     }
-    Ok(())
+    Ok(profiles)
+}
+
+fn chrome_colors(c: &Context) -> String {
+    let variables = [
+        ("bg", "background"),
+        ("bg-dark", "backgroundDark"),
+        ("fg", "foregroundBright"),
+        ("accent", "accent"),
+        ("selection", "selectionBackground"),
+    ]
+    .map(|(name, key)| format!("--samarchy-{name}: {};", value(c, key)));
+    format!(":root {{ {} }}", variables.join(" "))
+}
+
+fn stylesheet_pref() -> Result<Regex> {
+    Ok(Regex::new(
+        r#"(?m)^[ \t]*user_pref\("toolkit\.legacyUserProfileCustomizations\.stylesheets",\s*[^;\r\n]+\);"#,
+    )?)
+}
+
+fn with_pref(prefs: &str, line: &str) -> Result<String> {
+    let pref = stylesheet_pref()?;
+    if pref.is_match(prefs) {
+        return Ok(pref.replace_all(prefs, regex::NoExpand(line)).into_owned());
+    }
+    let mut prefs = prefs.to_owned();
+    append(&mut prefs, line);
+    Ok(prefs)
+}
+
+fn restored_prefs(prefs: &str, saved: &str) -> Result<String> {
+    let pref = stylesheet_pref()?;
+    let restored = match pref.find(saved) {
+        Some(line) => with_pref(prefs, line.as_str())?,
+        None => Regex::new(&format!(r"{}\r?\n?", pref.as_str()))?
+            .replace_all(prefs, "")
+            .into_owned(),
+    };
+    Ok(without_added_newline(restored, saved))
+}
+
+/// Adding our block can end the last line of a file that had no final newline.
+fn without_added_newline(text: String, saved: &str) -> String {
+    if !saved.ends_with('\n') && text == format!("{saved}\r\n") {
+        saved.to_owned()
+    } else {
+        text
+    }
 }
 
 fn desktop(c: &Context) -> Result<()> {
@@ -180,13 +193,12 @@ fn desktop(c: &Context) -> Result<()> {
             .join(if config { "glazewm" } else { "zebar/omarchy" })
             .join(file);
         let saved = dir.join("samarchy-originals").join(file);
-        let saved = if saved.try_exists()?
-            || !dir.join("omarchy-originals").join(file).try_exists()?
-        {
-            saved
-        } else {
-            dir.join("omarchy-originals").join(file)
-        };
+        let saved =
+            if saved.try_exists()? || !dir.join("omarchy-originals").join(file).try_exists()? {
+                saved
+            } else {
+                dir.join("omarchy-originals").join(file)
+            };
         if !path.is_file() || (c.restore && !saved.try_exists()?) {
             continue;
         }
@@ -1146,8 +1158,13 @@ mod tests {
     #[test]
     fn running_accepts_forward_slashes() -> Result<()> {
         let exe = env::current_exe()?;
-        assert!(running(Path::new(&exe.to_string_lossy().replace('\\', "/")))?);
-        assert!(!running(&exe.with_file_name("elsewhere").join(exe.file_name().unwrap()))?);
+        assert!(running(Path::new(
+            &exe.to_string_lossy().replace('\\', "/")
+        ))?);
+        assert!(!running(
+            &exe.with_file_name("elsewhere")
+                .join(exe.file_name().unwrap())
+        )?);
         Ok(())
     }
 
@@ -1156,7 +1173,10 @@ mod tests {
         let tmp = tempfile::tempdir()?;
         let c = fixture(tmp.path());
         run(&c, "rainmeter")?;
-        let bytes = fs::read(c.home.join("Documents/Rainmeter/Skins/Samarchy/Samarchy.ini"))?;
+        let bytes = fs::read(
+            c.home
+                .join("Documents/Rainmeter/Skins/Samarchy/Samarchy.ini"),
+        )?;
         assert_eq!(&bytes[..2], &[255, 254]);
         let ini = String::from_utf16(
             &bytes[2..]

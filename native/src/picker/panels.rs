@@ -50,7 +50,7 @@ impl Picker {
             .input(|i| i.viewport().monitor_size)
             .unwrap_or(Vec2::new(16., 9.));
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::hover());
-        let split = rect.left() + width * 0.57;
+        let split = rect.left() + width * 0.5;
         let left = egui::Rect::from_min_max(rect.min, egui::pos2(split - 6., rect.bottom()));
         let screen = egui::Rect::from_center_size(
             left.center(),
@@ -84,38 +84,21 @@ impl Picker {
         }
         let right = egui::Rect::from_min_max(egui::pos2(split + 6., rect.top()), rect.max);
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(right));
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.example, false, "Terminal");
-            ui.selectable_value(&mut self.example, true, "VS Code");
-        });
+        let (selected, _) = previews::APPS[self.app_preview];
+        egui::ComboBox::from_id_salt("preview")
+            .selected_text(selected)
+            .show_ui(&mut ui, |ui| {
+                for (i, (name, _)) in previews::APPS.iter().enumerate() {
+                    ui.selectable_value(&mut self.app_preview, i, *name);
+                }
+            });
         let r = ui.available_rect_before_wrap();
-        let paint = ui.painter_at(r);
-        paint.rect_filled(r, 5., color(t, "background"));
-        let line = format!("3        \"{}\";", t["accent"].as_str().unwrap());
-        let lines = if self.example {
-            [
-                ("1  fn main() {", "blue"),
-                ("2    let accent =", "foreground"),
-                (line.as_str(), "green"),
-                ("4  }", "magenta"),
-            ]
-        } else {
-            [
-                ("PS ~> git status", "accent"),
-                ("On branch main", "foreground"),
-                ("Changes to commit", "yellow"),
-                ("  added: theme.toml", "green"),
-            ]
-        };
-        for (i, (text, key)) in lines.iter().enumerate() {
-            paint.text(
-                r.min + Vec2::new(10., 11. + i as f32 * 21.),
-                egui::Align2::LEFT_TOP,
-                *text,
-                egui::FontId::proportional(13.),
-                color(t, key),
-            );
-        }
+        let (_, draw) = previews::APPS[self.app_preview];
+        draw(&previews::Window {
+            paint: ui.painter_at(r),
+            area: r,
+            theme: t,
+        });
         ui.interact(r, ui.scope_id().with("sample"), egui::Sense::hover())
             .on_hover_text(
                 "Palette preview. Editor extensions and fonts can change the final appearance.",
@@ -351,6 +334,10 @@ mod tests {
         assert!(visible(&a, "nor", true, false, &f));
         assert!(!visible(&a, "nor", true, true, &f));
         assert!(visible(&b, "", false, true, &f));
+        let day = json!({"name":"a","displayName":"A","windows":{"personalizeAppsLight":1}});
+        assert!(
+            visible(&day, "light", false, false, &f) && !visible(&day, "dark", false, false, &f)
+        );
     }
     #[test]
     fn status_groups_show_failures_and_ignore_skipped_apps() {

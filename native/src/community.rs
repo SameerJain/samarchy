@@ -22,8 +22,7 @@ fn source(url: &str) -> Result<Source> {
         .captures(url)
         .context("Enter a GitHub repository or /tree/branch/folder URL")?;
     ensure!(
-        !parts[2].ends_with('.')
-            && url.split('/').all(|s| !s.ends_with('.') && s != ".."),
+        !parts[2].ends_with('.') && url.split('/').all(|s| !s.ends_with('.') && s != ".."),
         "Invalid GitHub path"
     );
     let repo = &parts[2];

@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-oxocarbon-theme",
+  "foregroundBright": "#f2f4f8",
+  "extra": {
+    "orange": "#78a9ff"
+  }
+}

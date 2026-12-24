@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-dos-moos-theme",
+  "foregroundBright": "#f8ebe3",
+  "extra": {
+    "orange": "#e0c15c"
+  }
+}

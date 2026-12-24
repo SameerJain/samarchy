@@ -1,11 +1,13 @@
+use crate::{daily, picker::opening_card, splash::Splash};
 use anyhow::{Result, ensure};
+use chrono::{Local, NaiveDateTime};
 use rand::seq::IteratorRandom;
 use serde_json::Value;
 use std::{
     env,
     ffi::{OsStr, OsString, c_void},
     fs, io,
-    os::windows::ffi::OsStrExt,
+    os::windows::{ffi::OsStrExt, io::AsRawHandle},
     path::{Path, PathBuf},
     process::Command,
     ptr::{null, null_mut},
@@ -18,7 +20,7 @@ use windows_sys::{
         System::{
             Com::*,
             LibraryLoader::GetModuleHandleW,
-            Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+            Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE, WaitForInputIdle},
         },
         UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -29,8 +31,7 @@ use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 const NAME: &str = "Samarchy";
 const ID: &str = "Samarchy";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const APPROVED: &str =
-    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Samarchy";
 const CLASS: *const u16 = w!("SamarchyTray");
 // Pre-rebrand registration, cleaned up once by the new app.
@@ -42,7 +43,6 @@ const OLD_NAME: &str = "Omarchy Theme System for Windows";
 const CALLBACK: u32 = WM_APP + 1;
 const UPDATE: u32 = WM_APP + 2;
 static NEW_VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-const DAILY: &str = "changeDaily";
 const RANDOM: &str = "randomizeOnStartup";
 
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -233,9 +233,7 @@ fn register(root: &Path) -> Result<()> {
     migrate_startup(&RegKey::predef(HKEY_CURRENT_USER), &exe)?;
     shortcut(&exe)?;
     // One-time cleanup of the pre-rebrand registration.
-    let _ = allow_missing(
-        RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(OLD_UNINSTALL),
-    );
+    let _ = allow_missing(RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(OLD_UNINSTALL));
     let _ = allow_missing(fs::remove_file(
         crate::known_folder(CSIDL_PROGRAMS)?.join("Omarchy Theme System.lnk"),
     ));
@@ -277,8 +275,10 @@ fn uninstall(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn picker() -> Result<()> {
-    Command::new(env::current_exe()?).arg("--picker").spawn()?;
+/// Keeps the loading card up until the picker's own process shows its card in the same place.
+fn picker(_card: Option<Splash>) -> Result<()> {
+    let child = Command::new(env::current_exe()?).arg("--picker").spawn()?;
+    unsafe { WaitForInputIdle(child.as_raw_handle(), 5000) };
     Ok(())
 }
 
@@ -303,12 +303,9 @@ fn title(t: &Value) -> &str {
         .unwrap_or_else(|| t["name"].as_str().unwrap_or_default())
 }
 
-fn due(p: &Value, today: &str, login: bool) -> bool {
-    if p[DAILY] == true {
-        p["lastDailyDate"] != today
-    } else {
-        login && p[RANDOM] == true
-    }
+fn due(p: &Value, now: NaiveDateTime, login: bool) -> bool {
+    let at_login = login && p[RANDOM] == true && p[daily::ON] != true;
+    at_login || daily::due(p, now)
 }
 
 enum Job {
@@ -331,10 +328,10 @@ fn save(p: &Value) -> Result<()> {
 
 fn schedule(tx: &Sender<Job>, login: bool) -> Result<()> {
     let mut p = settings()?;
-    let today = chrono::Local::now().date_naive().to_string();
-    if due(&p, &today, login) {
-        if p[DAILY] == true {
-            p["lastDailyDate"] = today.into();
+    let now = Local::now().naive_local();
+    if due(&p, now, login) {
+        if p[daily::ON] == true {
+            p[daily::LAST] = daily::day(&p, now).into();
             save(&p)?;
         }
         tx.send(Job::Random(false))?;
@@ -349,11 +346,11 @@ fn toggle(key: &str, tx: &Sender<Job>) -> Result<()> {
         startup(true)?;
     }
     p[key] = on.into();
-    if key == DAILY && on {
-        p["lastDailyDate"] = chrono::Local::now().date_naive().to_string().into();
+    if key == daily::ON && on {
+        p[daily::LAST] = daily::day(&p, Local::now().naive_local()).into();
     }
     save(&p)?;
-    if key == DAILY && on {
+    if key == daily::ON && on {
         tx.send(Job::Random(true))?;
     }
     Ok(())
@@ -392,7 +389,7 @@ fn apply(root: &Path, hwnd: HWND, job: Job) -> Result<()> {
     } else if scheduled {
         notify(hwnd, &format!("Applying {label}..."));
     } else {
-        _splash = Some(crate::splash::Splash::new(&format!("Applying {label}…")));
+        _splash = Some(Splash::new(&format!("Applying {label}…")));
     }
     crate::apply_saved(root, &name, preinstall)?;
     if preinstall {
@@ -464,7 +461,12 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
         "Random theme at startup",
         checked(p[RANDOM] == true),
     )?;
-    item(m.0, 5, "Change theme daily", checked(p[DAILY] == true))?;
+    item(
+        m.0,
+        5,
+        &format!("Change theme daily at {}", daily::clock(daily::time(&p))),
+        checked(p[daily::ON] == true),
+    )?;
     item(m.0, 6, "Pre-install all themes", 0)?;
     item(m.0, 0, "", MF_SEPARATOR)?;
     item(m.0, 7, "Exit", 0)?;
@@ -487,11 +489,11 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     };
     match choice {
         0 => (),
-        1 => picker()?,
+        1 => picker(opening_card())?,
         2 => tx.send(Job::Random(true))?,
         3 => startup(!enabled)?,
         4 => toggle(RANDOM, tx)?,
-        5 => toggle(DAILY, tx)?,
+        5 => toggle(daily::ON, tx)?,
         6 => tx.send(Job::Preinstall)?,
         7 => unsafe { PostQuitMessage(0) },
         id => {
@@ -541,7 +543,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     }
 }
 
-fn run_tray(root: &Path, login: bool) -> Result<()> {
+fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
     unsafe {
         // Without this Windows stretches the menu and it looks blurry on scaled displays.
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -604,7 +606,11 @@ fn run_tray(root: &Path, login: bool) -> Result<()> {
                     PostMessageW(handle as HWND, UPDATE, 0, 0);
                 }
             });
-            let initial = if login { schedule(&tx, true) } else { picker() };
+            let initial = if login {
+                schedule(&tx, true)
+            } else {
+                picker(card)
+            };
             if let Err(e) = initial {
                 notify(hwnd, &format!("{e:#}"));
             }
@@ -616,7 +622,7 @@ fn run_tray(root: &Path, login: bool) -> Result<()> {
                     _ => (),
                 }
                 let result = match msg.message {
-                    CALLBACK if msg.lParam as u32 == WM_LBUTTONDBLCLK => picker(),
+                    CALLBACK if msg.lParam as u32 == WM_LBUTTONDBLCLK => picker(opening_card()),
                     CALLBACK if msg.lParam as u32 == WM_RBUTTONUP => menu(hwnd, root, &tx),
                     WM_TIMER if msg.wParam == 1 => {
                         if !visible {
@@ -654,7 +660,7 @@ fn run_tray(root: &Path, login: bool) -> Result<()> {
     }
 }
 
-pub fn start(root: &Path) -> Result<()> {
+pub fn start(root: &Path, card: Option<Splash>) -> Result<()> {
     if env::var_os("SAMARCHY_TEST").is_some() {
         return Ok(());
     }
@@ -671,12 +677,12 @@ pub fn start(root: &Path) -> Result<()> {
         return Err(io::Error::last_os_error().into());
     }
     let result = if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        if login { Ok(()) } else { picker() }
+        if login { Ok(()) } else { picker(card) }
     } else {
         if let Err(e) = register(root) {
             eprintln!("Samarchy registration failed: {e:#}");
         }
-        run_tray(root, login)
+        run_tray(root, login, card)
     };
     unsafe {
         CloseHandle(mutex);
@@ -690,15 +696,15 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn daily_wins_over_login_and_rolls_over_at_year_end() {
+    fn daily_wins_over_login() {
+        let now: NaiveDateTime = "2026-12-31T12:00:00".parse().unwrap();
         let p =
             json!({"changeDaily": true, "randomizeOnStartup": true, "lastDailyDate": "2026-12-31"});
-        assert!(!due(&p, "2026-12-31", true));
-        assert!(due(&p, "2027-01-01", false));
+        assert!(!due(&p, now, true));
         let login = json!({"randomizeOnStartup": true});
-        assert!(!due(&login, "2027-01-01", false));
-        assert!(due(&login, "2027-01-01", true));
-        assert!(!due(&json!({}), "2027-01-01", true));
+        assert!(!due(&login, now, false));
+        assert!(due(&login, now, true));
+        assert!(!due(&json!({}), now, true));
     }
 
     #[test]

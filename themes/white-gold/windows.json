@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-whitegold-theme",
+  "foregroundBright": "#0c0c14",
+  "extra": {
+    "orange": "#6c5319"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "section": "community",
+  "source": "https://github.com/HANCORE-linux/omarchy-sumi-theme",
+  "foregroundBright": "#eef1f0",
+  "extra": {
+    "orange": "#c7bdad"
+  }
+}
