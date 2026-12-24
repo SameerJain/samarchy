@@ -2,7 +2,7 @@
 
 ## 3.0.7
 
-Every app Samarchy themes that installs without an account was opened on a clean PC, changed from dark to light, closed, reopened and restored. This is what that found:
+Almost every app Samarchy themes was opened on a clean PC, changed from dark to light, closed, reopened and restored. JetBrains, Spotify, Windsurf and Cursor could not be checked this way. This is what the rest showed:
 
 - **Folder icons** change on Windows 11 again. They now apply to everyone on the PC, so Windows asks for admin once.
 - **Neovim** loads the theme by itself. You no longer need to add `:colorscheme samarchy`.
