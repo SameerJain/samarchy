@@ -64,6 +64,23 @@ pub fn wallpapers(dir: PathBuf) -> Vec<PathBuf> {
     files.sort_by_cached_key(|p| p.to_string_lossy().to_lowercase());
     files
 }
+/// The wallpaper at preview size. A 5K one takes half a second to shrink, so the result is kept.
+fn small(path: &Path, cache: &Path) -> Result<image::RgbImage> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let file = fs::metadata(path)?;
+    let mut key = DefaultHasher::new();
+    (path, file.len(), file.modified()?).hash(&mut key);
+    let saved = cache.join(format!("{:016x}.jpg", key.finish()));
+    if let Ok(im) = image::open(&saved) {
+        return Ok(im.into_rgb8());
+    }
+    let im = image::open(path)?.thumbnail(1200, 650).into_rgb8();
+    let mut jpg = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 90).encode_image(&im)?;
+    // Only a shortcut, so a full disk must not hide the preview.
+    let _ = write(saved, jpg);
+    Ok(im)
+}
 mod edit;
 mod panels;
 mod previews;
@@ -116,7 +133,7 @@ struct Picker {
     walls: Vec<PathBuf>,
     wall: usize,
     texture: Option<egui::TextureHandle>,
-    preview_due: Option<std::time::Instant>,
+    preview_due: bool,
     pending: Option<mpsc::Receiver<Result<egui::ColorImage>>>,
     job: Option<thread::JoinHandle<Result<String>>>,
     progress: Option<mpsc::Receiver<Progress>>,
@@ -172,10 +189,14 @@ impl Picker {
     }
     fn preview(&mut self) {
         self.texture = None;
-        self.preview_due = Some(std::time::Instant::now() + Duration::from_millis(70));
+        self.preview_due = true;
+        // One at a time, so holding an arrow key does not start a pile of them.
+        if self.pending.is_none() {
+            self.decode();
+        }
     }
     fn decode(&mut self) {
-        self.preview_due = None;
+        self.preview_due = false;
         if self.wall == 1 || (self.wall == 0 && self.custom.is_empty() && self.theme_walls == 0) {
             return;
         }
@@ -190,8 +211,8 @@ impl Picker {
         self.pending = Some(rx);
         thread::spawn(move || {
             let _ = tx.send((|| {
-                let im = image::open(path)?.thumbnail(1200, 650).to_rgba8();
-                Ok(egui::ColorImage::from_rgba_unmultiplied(
+                let im = small(&path, &data_dir().join("previews"))?;
+                Ok(egui::ColorImage::from_rgb(
                     [im.width() as usize, im.height() as usize],
                     &im,
                 ))
@@ -295,7 +316,7 @@ impl Picker {
                 Err(mpsc::TryRecvError::Empty) => {}
                 result => {
                     self.pending = None;
-                    if self.preview_due.is_none() {
+                    if !self.preview_due {
                         match result
                             .unwrap_or_else(|_| Err(anyhow::anyhow!("Image decoder stopped")))
                         {
@@ -309,11 +330,7 @@ impl Picker {
                 }
             }
         }
-        if self.pending.is_none()
-            && self
-                .preview_due
-                .is_some_and(|time| time <= std::time::Instant::now())
-        {
+        if self.pending.is_none() && self.preview_due {
             self.decode();
         }
         if let Some(rx) = &self.progress {
@@ -388,10 +405,6 @@ impl Picker {
         if self.job.is_none() {
             self.reload = false;
         }
-        if self.job.is_some() || self.pending.is_some() || self.preview_due.is_some() || self.smoke
-        {
-            ui.ctx().request_repaint_after(Duration::from_millis(50))
-        }
     }
 }
 impl eframe::App for Picker {
@@ -407,7 +420,7 @@ impl eframe::App for Picker {
         if self.smoke
             && !self.first
             && self.pending.is_none()
-            && self.preview_due.is_none()
+            && !self.preview_due
             && ui.ctx().cumulative_frame_nr() > 3
         {
             self.finish_smoke(ui);
@@ -454,6 +467,11 @@ impl eframe::App for Picker {
                 }
             }
         });
+        if self.pending.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_millis(8))
+        } else if self.job.is_some() || self.smoke {
+            ui.ctx().request_repaint_after(Duration::from_millis(50))
+        }
     }
 }
 pub fn frame() -> egui::Frame {
@@ -541,7 +559,65 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         }
         return Ok(());
     }
-    let list = themes(root)?;
+    // Themes load while the window and graphics start, because both take a while.
+    let themes_root = root.to_owned();
+    let app = thread::spawn(move || load(themes_root, smoke, splash));
+    let mut options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_icon(icon()?)
+            .with_inner_size(if smoke && env::var_os("SAMARCHY_SMALL").is_some() {
+                [820., 560.]
+            } else {
+                [1020., height()]
+            })
+            .with_min_inner_size([820., 560.]),
+        // Open where the loading card was.
+        centered: true,
+        ..Default::default()
+    };
+    // The default wakes up a laptop's gaming graphics card, which is slow and never needed here.
+    let vulkan = !smoke && env::var_os("WGPU_BACKEND").is_none() && has_vulkan();
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.power_preference = eframe::wgpu::PowerPreference::LowPower;
+        // Vulkan is the first choice anyway, so skip starting DirectX and OpenGL as well.
+        if vulkan {
+            setup.instance_descriptor.backends = eframe::wgpu::Backends::VULKAN;
+        }
+    }
+    let result = eframe::run_native(
+        "Samarchy",
+        options,
+        Box::new(move |cc| {
+            style(&cc.egui_ctx);
+            let app = app
+                .join()
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("Cannot load the themes")))?;
+            if !smoke {
+                look_for_update(app.update.clone(), cc.egui_ctx.clone());
+            }
+            Ok(Box::new(app))
+        }),
+    );
+    // Vulkan is installed but does not work here. A window can only be started once per
+    // process, so try again in a new one with everything Windows has.
+    if vulkan && matches!(result, Err(eframe::Error::Wgpu(_))) {
+        drop(instance);
+        std::process::Command::new(env::current_exe()?)
+            .arg("--picker")
+            .env("WGPU_BACKEND", "vulkan,dx12,gl")
+            .spawn()?;
+        return Ok(());
+    }
+    result.map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+fn has_vulkan() -> bool {
+    env::var_os("SystemRoot")
+        .is_some_and(|dir| Path::new(&dir).join("System32/vulkan-1.dll").is_file())
+}
+
+fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Picker> {
+    let list = themes(&root)?;
     let p = prefs(data_dir().join("picker.json"))?;
     let idx = list
         .iter()
@@ -582,7 +658,7 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
             .and_then(|i| i.parse().ok())
             .unwrap_or_default(),
         theme_walls: 0,
-        root: root.into(),
+        root,
         list,
         idx,
         defs,
@@ -598,7 +674,7 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         walls: vec![],
         wall: 0,
         texture: None,
-        preview_due: None,
+        preview_due: false,
         pending: None,
         job: None,
         progress: None,
@@ -631,36 +707,34 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
             size: 1,
         });
     }
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_icon(icon()?)
-            .with_inner_size(if smoke && env::var_os("SAMARCHY_SMALL").is_some() {
-                [820., 560.]
-            } else {
-                [1020., height()]
-            })
-            .with_min_inner_size([820., 560.]),
-        // Open where the loading card was.
-        centered: true,
-        ..Default::default()
-    };
-    eframe::run_native(
-        "Samarchy",
-        options,
-        Box::new(move |cc| {
-            style(&cc.egui_ctx);
-            if !smoke {
-                look_for_update(app.update.clone(), cc.egui_ctx.clone());
-            }
-            Ok(Box::new(app))
-        }),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"))
+    Ok(app)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_preview_is_kept_until_the_wallpaper_changes() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let (wall, cache) = (tmp.path().join("wall.png"), tmp.path().join("previews"));
+        let files = || fs::read_dir(&cache).unwrap().flatten().collect::<Vec<_>>();
+        image::RgbImage::from_pixel(2400, 1300, image::Rgb([200, 0, 0])).save(&wall)?;
+        assert_eq!(small(&wall, &cache)?.dimensions(), (1200, 650));
+        assert_eq!(files().len(), 1);
+        // The kept copy is the one that gets used.
+        let blue = image::RgbImage::from_pixel(12, 6, image::Rgb([0, 0, 200]));
+        blue.save(files()[0].path())?;
+        assert_eq!(small(&wall, &cache)?.dimensions(), (12, 6));
+        // A broken copy is replaced.
+        fs::write(files()[0].path(), "broken")?;
+        assert_eq!(small(&wall, &cache)?.dimensions(), (1200, 650));
+        // A new wallpaper with the same name gets a new copy.
+        image::RgbImage::from_pixel(600, 300, image::Rgb([0, 200, 0])).save(&wall)?;
+        small(&wall, &cache)?;
+        assert_eq!(files().len(), 2);
+        Ok(())
+    }
 
     #[test]
     fn window_stays_above_the_taskbar() {

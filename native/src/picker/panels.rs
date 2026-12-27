@@ -76,7 +76,7 @@ impl Picker {
                 egui::Align2::CENTER_CENTER,
                 if self.wall == 1 {
                     "Keep wallpaper"
-                } else if self.pending.is_some() || self.preview_due.is_some() {
+                } else if self.pending.is_some() || self.preview_due {
                     "Loading…"
                 } else {
                     "No wallpaper preview"

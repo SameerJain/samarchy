@@ -242,16 +242,31 @@ pub const SECTIONS: [(&str, &str); 3] = [
     ("mine", "My themes"),
 ];
 pub fn themes(root: &Path) -> Result<Vec<Value>> {
-    let mut list = vec![];
-    for entry in fs::read_dir(root.join("themes"))? {
-        let path = entry?.path();
-        if path.join("colors.toml").is_file() {
-            match load(&path) {
-                Ok(t) => list.push(t),
-                Err(e) => eprintln!("{}: {e}", path.display()),
+    let paths = fs::read_dir(root.join("themes"))?
+        .map(|entry| Ok(entry?.path()))
+        .collect::<Result<Vec<_>>>()?;
+    let load_all = |paths: &[PathBuf]| {
+        let mut list = vec![];
+        for path in paths {
+            if path.join("colors.toml").is_file() {
+                match load(path) {
+                    Ok(t) => list.push(t),
+                    Err(e) => eprintln!("{}: {e}", path.display()),
+                }
             }
         }
-    }
+        list
+    };
+    // Hundreds of small files, which antivirus checks one by one, so read them side by side.
+    let mut list = std::thread::scope(|scope| {
+        let jobs: Vec<_> = paths
+            .chunks(paths.len().div_ceil(8).max(1))
+            .map(|part| scope.spawn(move || load_all(part)))
+            .collect();
+        jobs.into_iter()
+            .flat_map(|job| job.join().unwrap())
+            .collect::<Vec<_>>()
+    });
     list.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     ensure!(!list.is_empty(), "No valid themes");
     Ok(list)

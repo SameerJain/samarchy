@@ -693,9 +693,13 @@ pub fn start(root: &Path, mut card: Option<Splash>) -> Result<()> {
     let result = if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         if login { Ok(()) } else { picker(card) }
     } else {
-        if let Err(e) = register(root) {
-            eprintln!("Samarchy registration failed: {e:#}");
-        }
+        // In the background, so the picker does not wait for the Start menu and registry.
+        let registered = root.to_owned();
+        thread::spawn(move || {
+            if let Err(e) = register(&registered) {
+                eprintln!("Samarchy registration failed: {e:#}");
+            }
+        });
         run_tray(root, login, card)
     };
     unsafe {
