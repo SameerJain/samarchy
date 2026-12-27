@@ -45,7 +45,7 @@ pub(crate) fn executable(name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-fn optional(path: &Path) -> Result<String> {
+pub(crate) fn optional(path: &Path) -> Result<String> {
     if path.try_exists()? {
         read(path)
     } else {
@@ -53,7 +53,7 @@ fn optional(path: &Path) -> Result<String> {
     }
 }
 
-fn generated(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn generated(path: &Path, text: &str) -> Result<()> {
     if optional(path)? != text {
         write(path, text)?;
     }
@@ -739,14 +739,12 @@ fn opencode(c: &Context) -> Result<String> {
     Ok(serde_json::to_string_pretty(&doc)?)
 }
 
-/// Puts our theme in a settings file, or on restore the one that was there before.
-fn pick_theme(c: &Context, path: &Path, ours: Value) -> Result<()> {
+/// Puts our theme in a JSON settings file, or on restore the one that was there before.
+/// `field` is a path like /ui/theme.
+pub(crate) fn pick(c: &Context, path: &Path, field: &str, ours: Value) -> Result<()> {
     let existing = path.try_exists()?;
     let saved = bak(path);
     let mut doc: Value = prefs(path)?;
-    let obj = doc
-        .as_object_mut()
-        .context("Settings must be a JSON object")?;
     let next = if !c.restore {
         if existing {
             backup(path)?;
@@ -756,32 +754,53 @@ fn pick_theme(c: &Context, path: &Path, ours: Value) -> Result<()> {
         }
         Some(ours)
     } else if saved.try_exists()? {
-        prefs(saved)?.get("theme").cloned()
+        prefs(saved)?.pointer(field).cloned()
     } else {
         let name = |v: &Value| {
-            v["name"]
-                .as_str()
-                .or(v.as_str())
+            let name = v["name"].as_str().or(v.as_str()).unwrap_or_default();
+            name.rsplit([':', '/', '\\'])
+                .next()
                 .unwrap_or_default()
                 .to_owned()
         };
-        obj.get("theme")
+        doc.pointer(field)
             .filter(|v| {
                 let name = name(v);
-                let name = name.trim_start_matches("custom:");
                 !name.starts_with("samarchy") && !name.starts_with("omarchy")
             })
             .cloned()
     };
-    if (c.restore && !existing) || obj.get("theme") == next.as_ref() {
+    if (c.restore && !existing) || doc.pointer(field) == next.as_ref() {
         return Ok(());
     }
-    if let Some(theme) = next {
-        obj.insert("theme".into(), theme);
-    } else {
-        obj.remove("theme");
-    }
+    let keys: Vec<_> = field.split('/').skip(1).collect();
+    put(&mut doc, &keys, next)?;
     write(path, serde_json::to_vec_pretty(&doc)?)
+}
+
+/// Sets a nested value, or removes it along with the objects that leaves empty.
+fn put(doc: &mut Value, keys: &[&str], value: Option<Value>) -> Result<()> {
+    let obj = doc
+        .as_object_mut()
+        .context("Settings must be a JSON object")?;
+    let key = keys[0];
+    match (value, &keys[1..]) {
+        (Some(value), []) => {
+            obj.insert(key.into(), value);
+        }
+        (None, []) => {
+            obj.remove(key);
+        }
+        (value, rest) => {
+            let clear = value.is_none();
+            let child = obj.entry(key).or_insert_with(|| json!({}));
+            put(child, rest, value)?;
+            if clear && *child == json!({}) {
+                obj.remove(key);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn assistant(c: &Context, key: &str) -> Result<()> {
@@ -833,7 +852,7 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
         }
     }
     if claude {
-        pick_theme(c, &path, json!("custom:samarchy"))?;
+        pick(c, &path, "/theme", json!("custom:samarchy"))?;
     } else {
         // OpenCode 2 copies the settings from tui.json when it has no cli.json yet, so let it.
         let tui = dir.join("tui.json");
@@ -843,10 +862,10 @@ fn assistant(c: &Context, key: &str) -> Result<()> {
             } else {
                 "dark"
             };
-            pick_theme(c, &path, json!({"name":name,"mode":mode}))?;
+            pick(c, &path, "/theme", json!({"name":name,"mode":mode}))?;
         }
         // OpenCode 1 can't read our theme file, but this one follows the terminal's colors.
-        pick_theme(c, &tui, json!("system"))?;
+        pick(c, &tui, "/theme", json!("system"))?;
     }
     if c.restore && claude {
         if file.is_file() && prefs(&file)?["name"] == "Samarchy" {

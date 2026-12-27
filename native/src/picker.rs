@@ -44,7 +44,7 @@ fn matches(t: &Value, q: &str) -> bool {
     let named = |key: &str| t[key].as_str().unwrap().to_lowercase().contains(q);
     q == mode || named("displayName") || named("name")
 }
-fn wallpapers(dir: PathBuf) -> Vec<PathBuf> {
+pub fn wallpapers(dir: PathBuf) -> Vec<PathBuf> {
     let mut files: Vec<_> = fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -64,17 +64,25 @@ fn wallpapers(dir: PathBuf) -> Vec<PathBuf> {
     files.sort_by_cached_key(|p| p.to_string_lossy().to_lowercase());
     files
 }
+mod edit;
 mod panels;
 mod previews;
 mod screen;
 use panels::Panel;
-fn visible(t: &Value, q: &str, fan: bool, stars: bool, favs: &Value) -> bool {
+fn visible(t: &Value, q: &str, section: &str, stars: bool, favs: &Value) -> bool {
     matches(t, q)
         && if stars {
             favs[t["name"].as_str().unwrap()] == true
         } else {
-            !q.is_empty() || (t["section"] == "community") == fan
+            !q.is_empty() || t["section"] == section
         }
+}
+/// Where a theme's collection is in the list of them.
+fn section(t: &Value) -> usize {
+    let found = palette::SECTIONS
+        .iter()
+        .position(|(key, _)| t["section"] == *key);
+    found.unwrap_or_default()
 }
 const BLUE: Color32 = Color32::from_rgb(149, 202, 247);
 
@@ -96,7 +104,8 @@ struct Picker {
     list: Vec<Value>,
     idx: usize,
     search: String,
-    fan: bool,
+    section: &'static str,
+    edit: Option<edit::Editor>,
     defs: Vec<(Value, bool, bool)>,
     daily: bool,
     daily_time: u32,
@@ -123,25 +132,27 @@ struct Picker {
 impl Picker {
     fn select(&mut self, i: usize) {
         self.idx = i;
-        self.fan = self.list[i]["section"] == "community";
+        self.section = palette::SECTIONS[section(&self.list[i])].0;
+        // While a theme is being edited, the list only picks what to mix in.
+        if self.edit.is_some() {
+            return;
+        }
+        let name = self.list[i]["name"].as_str().unwrap().to_owned();
+        self.load_walls(&name);
+        if let Ok(dir) = known_folder(windows_sys::Win32::UI::Shell::CSIDL_MYPICTURES) {
+            self.walls.extend(wallpapers(dir));
+        }
+        self.choose_wall(&history::wallpaper(&self.state, &name));
+    }
+    fn load_walls(&mut self, name: &str) {
         self.wall = 0;
         self.custom.clear();
-        let dir = self
-            .root
-            .join("themes")
-            .join(self.list[i]["name"].as_str().unwrap());
+        let dir = self.root.join("themes").join(name);
         self.walls = wallpapers(dir.join("backgrounds"));
         if self.walls.is_empty() && dir.join("preview.png").exists() {
             self.walls.push(dir.join("preview.png"))
         }
         self.theme_walls = self.walls.len();
-        if let Ok(dir) = known_folder(windows_sys::Win32::UI::Shell::CSIDL_MYPICTURES) {
-            self.walls.extend(wallpapers(dir));
-        }
-        self.choose_wall(&history::wallpaper(
-            &self.state,
-            self.list[i]["name"].as_str().unwrap(),
-        ));
     }
     fn choose_wall(&mut self, w: &str) {
         self.custom.clear();
@@ -404,7 +415,7 @@ impl eframe::App for Picker {
         egui::CentralPanel::default().frame(frame()).show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(10., 9.);
             ui.spacing_mut().interact_size.y = 28.;
-            self.toolbar(ui);
+            ui.add_enabled_ui(self.edit.is_none(), |ui| self.toolbar(ui));
             ui.separator();
             let column = |width, height| {
                 (
@@ -423,12 +434,17 @@ impl eframe::App for Picker {
                 ui.allocate_ui_with_layout(size, layout, |ui| self.theme_details(ui, height));
             });
             ui.separator();
-            self.actions(ui, enter);
+            if self.edit.is_some() {
+                self.edit_actions(ui);
+            } else {
+                self.actions(ui, enter);
+            }
             if self.progress.is_some() {
                 self.show_progress(ui);
             } else if self.panel.is_some() {
                 self.show_panel(ui);
-            } else if !egui::Popup::is_any_open(ui.ctx())
+            } else if self.edit.is_none()
+                && !egui::Popup::is_any_open(ui.ctx())
                 && ui.input(|i| i.key_pressed(egui::Key::Escape))
             {
                 if !self.search.is_empty() {
@@ -573,7 +589,8 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         daily: settings[daily::ON] == true,
         daily_time: daily::time(&settings),
         search: String::new(),
-        fan: false,
+        section: palette::SECTIONS[0].0,
+        edit: None,
         status: "".into(),
         logs: String::new(),
         url: String::new(),
@@ -595,6 +612,9 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
         first: true,
     };
     app.select(idx);
+    if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("edit") {
+        app.start_edit(true);
+    }
     if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("progress") {
         app.progress = Some(mpsc::channel().1);
         app.doing = "Applying Tokyo Night".into();

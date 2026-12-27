@@ -50,6 +50,38 @@ fn contrast(a: &Value, b: &Value) -> f64 {
     let (a, b) = (lum(a.as_str().unwrap()), lum(b.as_str().unwrap()));
     a.max(b) / a.min(b)
 }
+fn darker(t: &Value) -> Value {
+    let back = t["background"].as_str().unwrap_or_default();
+    json!(blend(back, "#000000", 0.25))
+}
+// Comments have to be dimmer than the text and still readable. Themes without such a grey
+// get their text color faded toward the background.
+fn muted(t: &Value) -> Value {
+    let (text, back) = (&t["foreground"], &t["background"]);
+    let most = contrast(text, back) * 0.75;
+    let faded = |i: i32| {
+        let part = f64::from(i) / 10.;
+        json!(blend(text.as_str().unwrap(), back.as_str().unwrap(), part))
+    };
+    ["brightBlack", "white"]
+        .iter()
+        .map(|k| t[*k].clone())
+        .find(|v| (3. ..=most).contains(&contrast(v, back)))
+        .or_else(|| (1..=4).rev().map(faded).find(|v| contrast(v, back) >= 3.))
+        .unwrap_or_else(|| text.clone())
+}
+/// Works out the colors that follow from the others, after an edit.
+pub fn shades(t: &mut Value) {
+    t["backgroundDark"] = darker(t);
+    t["muted"] = muted(t);
+}
+pub fn is_light(t: &Value) -> bool {
+    lum(t["background"].as_str().unwrap()) > lum(t["foreground"].as_str().unwrap())
+}
+/// Whether text is easy to read on the background.
+pub fn readable(t: &Value) -> bool {
+    contrast(&t["foreground"], &t["background"]) >= 4.5
+}
 pub fn load(dir: &Path) -> Result<Value> {
     let name = dir.file_name().unwrap().to_string_lossy();
     ensure!(
@@ -168,6 +200,7 @@ pub fn load(dir: &Path) -> Result<Value> {
     // Old installs stamped "omarchy"/"non-omarchy"; fold those into the new names.
     t["section"] = json!(match t["section"].as_str() {
         Some("community") | Some("non-omarchy") => "community",
+        Some("mine") => "mine",
         _ => "samarchy",
     });
     ensure!(
@@ -192,20 +225,7 @@ pub fn load(dir: &Path) -> Result<Value> {
                     && h[1..].bytes().all(|b| b.is_ascii_hexdigit()))),
         "Incomplete palette {name}"
     );
-    // Comments have to be dimmer than the text and still readable. Themes without such a grey
-    // get their text color faded toward the background.
-    let (text, back) = (&t["foreground"], &t["background"]);
-    let most = contrast(text, back) * 0.75;
-    let faded = |i: i32| {
-        let part = f64::from(i) / 10.;
-        json!(blend(text.as_str().unwrap(), back.as_str().unwrap(), part))
-    };
-    t["muted"] = ["brightBlack", "white"]
-        .iter()
-        .map(|k| t[*k].clone())
-        .find(|v| (3. ..=most).contains(&contrast(v, back)))
-        .or_else(|| (1..=4).rev().map(faded).find(|v| contrast(v, back) >= 3.))
-        .unwrap_or_else(|| text.clone());
+    t["muted"] = muted(&t);
     let label = format!("Samarchy {}", t["displayName"].as_str().unwrap());
     if t["windowsTerminal"]["schemeName"].is_null() {
         t["windowsTerminal"] = json!({"schemeName":label})
@@ -215,6 +235,12 @@ pub fn load(dir: &Path) -> Result<Value> {
     }
     Ok(t)
 }
+/// The collections, in the order they are listed.
+pub const SECTIONS: [(&str, &str); 3] = [
+    ("samarchy", "Omarchy"),
+    ("community", "Community"),
+    ("mine", "My themes"),
+];
 pub fn themes(root: &Path) -> Result<Vec<Value>> {
     let mut list = vec![];
     for entry in fs::read_dir(root.join("themes"))? {

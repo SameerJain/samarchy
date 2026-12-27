@@ -239,6 +239,77 @@
     ]
   },
   {
+    "key": "t3code",
+    "label": "T3 Code",
+    "note": "Open windows change right away",
+    "paths": [
+      "USERPROFILE\\.t3\\userdata"
+    ]
+  },
+  {
+    "key": "codex",
+    "label": "Codex CLI",
+    "restart": true,
+    "note": "Code, diffs and accents. The rest follows your terminal",
+    "paths": [
+      "USERPROFILE\\.codex"
+    ]
+  },
+  {
+    "key": "gemini",
+    "label": "Gemini CLI",
+    "restart": true,
+    "note": "Restart Gemini to load the theme",
+    "paths": [
+      "USERPROFILE\\.gemini\\settings.json"
+    ]
+  },
+  {
+    "key": "qwen",
+    "label": "Qwen Code",
+    "restart": true,
+    "note": "Restart Qwen Code to load the theme",
+    "paths": [
+      "USERPROFILE\\.qwen"
+    ]
+  },
+  {
+    "key": "crush",
+    "label": "Crush",
+    "restart": true,
+    "note": "Restart Crush to load the theme",
+    "paths": [
+      "USERPROFILE\\.config\\crush",
+      "LOCALAPPDATA\\crush"
+    ]
+  },
+  {
+    "key": "pi",
+    "label": "Pi",
+    "restart": true,
+    "note": "Restart Pi the first time. After that it changes live",
+    "paths": [
+      "USERPROFILE\\.pi\\agent"
+    ]
+  },
+  {
+    "key": "hermes",
+    "label": "Hermes Agent",
+    "restart": true,
+    "note": "A custom skin. Restart Hermes to load it",
+    "paths": [
+      "LOCALAPPDATA\\hermes\\config.yaml",
+      "USERPROFILE\\.hermes\\config.yaml"
+    ]
+  },
+  {
+    "key": "aider",
+    "label": "Aider",
+    "restart": true,
+    "note": "Colors in ~/.aider.conf.yml. Restart Aider to load them",
+    "command": "aider"
+  },
+  {
     "key": "powertoys",
     "label": "PowerToys",
     "paths": [

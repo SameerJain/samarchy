@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.8
+
+- **Make your own themes.** Click **Customize** on any theme, change its colors, or take colors and wallpapers from other themes. Your themes are kept in a new **My themes** list, where you can edit, duplicate or delete them.
+- Eight more AI coding tools follow the theme: T3 Code, Codex CLI, Gemini CLI, Qwen Code, Crush, Pi, Hermes Agent and Aider. OpenCode and Claude Code already did.
+- The new tools were checked with their own command lines and theme loaders. T3 Code's window and Codex's colors have not been seen on screen yet, so please report anything that looks wrong.
+
 ## 3.0.7
 
 Almost every app Samarchy themes was opened on a clean PC, changed from dark to light, closed, reopened and restored. JetBrains, Spotify, Windsurf and Cursor could not be checked this way. This is what the rest showed:

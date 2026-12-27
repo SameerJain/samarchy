@@ -135,6 +135,21 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **Claude Code** — a custom theme rendered from the palette
   (`~/.claude/themes/samarchy.json`, `theme: custom:samarchy`); running sessions
   hot-reload it when the file changes.
+- **T3 Code** — a theme in `~/.t3/userdata/themes/samarchy.json`, set as the default in
+  T3 Code's `settings.json`. Restore clears that default, or puts back the one that was
+  there. A theme you picked inside the app before Samarchy has to be picked again.
+- **Codex CLI** — `~/.codex/themes/samarchy.tmTheme`, selected under `[tui]` in
+  `config.toml`. It colors code and diffs; the rest follows your terminal. The Codex
+  desktop app is not themed.
+- **Gemini CLI and Qwen Code** — `samarchy.json` in `~/.gemini` or `~/.qwen`, selected
+  in that folder's `settings.json`.
+- **Crush** — `~/.config/crush/themes/samarchy.json`, selected in
+  `%LOCALAPPDATA%\crush\crush.json`.
+- **Pi** — `~/.pi/agent/themes/samarchy.json`, selected in Pi's `settings.json`.
+- **Hermes Agent** — `skins\samarchy.yaml`, selected under `display` in `config.yaml`. Both
+  `%LOCALAPPDATA%\hermes` and `~/.hermes` are covered.
+- **Aider** — color lines in `~/.aider.conf.yml`. `dark-mode` and `light-mode` are turned
+  off while a theme is on, because either one makes Aider ignore those colors.
 - **JetBrains IDEs** (CLion/GoLand/IntelliJ/PyCharm/RustRover/WebStorm) —
   a generated `Samarchy.icls` editor scheme (background, text, caret, selection,
   gutter and syntax accents from the palette, on the `Default`/`Darcula` parent
@@ -166,6 +181,16 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   **Tiling WM + bar**.
 - **glow / lazydocker** — follow the terminal palette already; nothing to set.
 
+## Your own themes
+
+**Customize** saves a copy in `themes\my-<name>` with 22 colors and the wallpapers.
+Whether it counts as light or dark comes from its background and text colors. Every app gets colors made
+from that palette, so a copy of a theme that has its own VS Code or Neovim theme
+won't use that one. Folder icons come from the theme you took the wallpaper from.
+VS Code and similar editors may need **Developer: Reload Window** to list a new theme.
+If you edit a theme and apply it again, **Undo last change** can't bring back its old colors.
+You can't delete a theme while it's active or needed for undo.
+
 ## Honest limits (Windows, not Linux)
 No full File Explorer theming, native context-menu theming, or Hyprland-style
 animations without hacky system patchers — not doing that to your PC. Apps
@@ -176,6 +201,8 @@ it). Zen and Firefox only read `userChrome.css` at startup, so they need a
 restart.
 
 ## Not auto-modified (by design)
+The OpenCode desktop app keeps its theme in browser storage, so only OpenCode in the terminal is
+themed. Goose uses your terminal's colors, and Copilot CLI only has fixed palettes.
 Notion, Slack, WhatsApp, Zoom and Steam have no supported local theme file; Slack's sidebar colors are a
 per-account setting. Discord's Nitro client themes are account state, which is
 why the Vencord ClientTheme route above is used. Telegram only loads a theme

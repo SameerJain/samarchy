@@ -8,8 +8,10 @@ use std::{
 };
 mod palette;
 use palette::{render, themes};
+mod assistants;
 mod clients;
 mod community;
+mod custom;
 mod daily;
 mod desktop;
 mod editors;
@@ -295,6 +297,9 @@ fn run(c: &Context, key: &str) -> Result<()> {
         | "jetbrains" | "nvim" | "terminal" => editors::run,
         "chrome" | "chromium" | "edge" | "brave" | "firefox" | "librewolf" | "waterfox"
         | "floorp" | "zen" | "thunderbird" | "omarchywm" | "rainmeter" | "spotify" => web::run,
+        "t3code" | "codex" | "gemini" | "qwen" | "crush" | "pi" | "hermes" | "aider" => {
+            assistants::run
+        }
         _ => shell::run,
     };
     action(c, key)

@@ -592,7 +592,8 @@ fn icons(c: &Context, b: &Value) -> Result<()> {
             original["recycleFull"].clone(),
         )
     } else {
-        let name = c.t["name"].as_str().context("Missing theme name")?;
+        let name = c.t["icons"].as_str().or(c.t["name"].as_str());
+        let name = name.context("Missing theme name")?;
         let [folder, empty, full] = theme_icons(&c.root, name);
         if !folder.is_file() {
             return Ok(());

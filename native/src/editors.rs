@@ -305,8 +305,17 @@ fn install(c: &Context, cli: &str, dir: &Path, id: &str) -> Result<bool> {
         {
             return Ok(true);
         }
+        let package = dest.join("package.json");
+        let before = package.is_file().then(|| read(&package)).transpose()?;
         generate(&dest, version, &themes)?;
         register(dir, &dest, id, version)?;
+        // The editor only looks at our theme list again when this file has a new time.
+        if before.is_some_and(|old| read(&package).is_ok_and(|new| new != old)) {
+            fs::File::options()
+                .write(true)
+                .open(dir.join("extensions.json"))?
+                .set_modified(std::time::SystemTime::now())?;
+        }
         return Ok(true);
     }
     if installed(dir, id)?.is_some() {

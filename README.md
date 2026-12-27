@@ -4,7 +4,8 @@
 applies its palette everywhere at the same time: Windows colors and wallpaper,
 your terminal, editor, browsers, and the other apps you use every day.
 
-Choose from **134 themes and 226 wallpapers**, or import a theme from GitHub.
+Choose from **134 themes and 226 wallpapers**, make your own, or import a theme
+from GitHub.
 
 ![Samarchy picker: theme list, palette preview, and wallpaper](screenshots/picker.png)
 
@@ -33,7 +34,7 @@ services, no background patcher) that does three things:
 2. **Generates the right file for each app** from that one palette: a Windows
    Terminal scheme, a VS Code/Cursor theme, a Starship palette, Discord CSS,
    a Spotify color scheme via Spicetify, browser policies, and so on, for
-   about 40 apps in total. Nothing is guessed per app; every output comes
+   about 50 apps in total. Nothing is guessed per app; every output comes
    from the same semantic colors, so the whole desktop actually matches.
 3. **Keeps you safe.** Before the first change on a PC, Samarchy saves your
    current settings (`factory/baseline.json` plus a `.bak-samarchy` copy next
@@ -70,6 +71,15 @@ the app that failed and what to do about it.
 Star themes with **Favorite**. Open **Favorites** to pick a random favorite,
 or tick **New random theme every day** and set the time next to it. **History** recalls the last 20 changes.
 
+## Make your own theme
+
+1. Pick a theme to start from and click **Customize**.
+2. Change any color, or click another theme in the list and take its main colors, terminal colors or wallpaper. The previews update as you go.
+3. Name it and click **Save theme**. It goes in the **My themes** list, where you can edit, duplicate or delete it.
+4. Click **Apply theme** to use it. After editing the theme you are using, apply it again.
+
+Updates leave your themes alone. Deleted ones are moved to the `theme-backups` folder.
+
 ## Import from GitHub
 
 Open **Install theme**, paste a trusted GitHub repository or theme folder URL,
@@ -80,7 +90,9 @@ Themes can install editor extensions and run Lua code in Neovim. Check the sourc
 ## What gets themed
 
 Windows colors, wallpaper and icons, plus apps such as Terminal, VS Code,
-Cursor, Chrome, Firefox, Obsidian and Spotify. Some apps need a restart.
+Cursor, Chrome, Firefox, Obsidian and Spotify. AI coding tools are covered too:
+Claude Code, OpenCode, T3 Code, Codex CLI, Gemini CLI, Qwen Code, Crush, Pi,
+Hermes Agent and Aider. Some apps need a restart.
 Chrome may show “Managed by your organization” while its color policy is active.
 File Explorer and context menus keep their native styling.
 

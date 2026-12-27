@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const APPS: &str = "vscode,cursor,obsidian,firefox,zen,thunderbird,alacritty,wezterm,nvim,discord,terminal,opencode,claude,powertoys,starship,jetbrains,qbittorrent,flow,rainmeter,omarchywm,vscodium,insiders,windsurf,sublime,zed,notepadpp,librewolf,waterfox,floorp,obs";
+const APPS: &str = "vscode,cursor,obsidian,firefox,zen,thunderbird,alacritty,wezterm,nvim,discord,terminal,opencode,claude,powertoys,starship,jetbrains,qbittorrent,flow,rainmeter,omarchywm,vscodium,insiders,windsurf,sublime,zed,notepadpp,librewolf,waterfox,floorp,obs,t3code,codex,gemini,qwen,crush,pi,hermes,aider";
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -86,6 +86,29 @@ const FILES: &[(&str, &str)] = &[
         "Home/.claude/settings.json",
         r#"{"env":{"FOO":"bar"},"permissions":{"allow":["Bash(ls)"]}}"#,
     ),
+    ("Home/.t3/userdata/settings.json", r#"{"favorites":[]}"#),
+    (
+        "Home/.codex/config.toml",
+        "model = \"x\"\n\n[tui]\nanimations = false\ntheme = \"dali\"\n\n[features]\nweb = true\n",
+    ),
+    (
+        "Home/.gemini/settings.json",
+        r#"{"ui":{"theme":"Dracula"},"mcpServers":{}}"#,
+    ),
+    ("Home/.qwen/settings.json", r#"{"model":{"name":"x"}}"#),
+    (
+        "LocalAppData/crush/crush.json",
+        r#"{"options":{"tui":{"compact_mode":true}}}"#,
+    ),
+    ("Home/.pi/agent/settings.json", r#"{"theme":"dark"}"#),
+    (
+        "LocalAppData/hermes/config.yaml",
+        "model: x\r\ndisplay:\r\n  compact: false\r\n  skin: ares\r\nother: 1\r\n",
+    ),
+    (
+        "Home/.aider.conf.yml",
+        "model: x\ntool-error-color: \"#ff0000\"\n",
+    ),
     (
         "AppData/Thunderbird/profiles.ini",
         "[Profile0]\nIsRelative=1\nPath=Profiles/t\n",
@@ -158,7 +181,7 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 // These apps rewrite their own JSON layout, so compare content instead of bytes.
-const REFORMATTED: [&str; 8] = [
+const REFORMATTED: [&str; 13] = [
     "FlowLauncher/Settings/Settings.json",
     "obsidian/obsidian.json",
     ".obsidian/appearance.json",
@@ -167,6 +190,11 @@ const REFORMATTED: [&str; 8] = [
     ".config/opencode/cli.json",
     ".claude/settings.json",
     "PowerToys/settings.json",
+    ".t3/userdata/settings.json",
+    ".gemini/settings.json",
+    ".qwen/settings.json",
+    "crush/crush.json",
+    ".pi/agent/settings.json",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -195,7 +223,14 @@ fn snapshot(root: &Path) -> BTreeMap<String, Content> {
             }
             let bytes = fs::read(&path).unwrap();
             let content = if REFORMATTED.iter().any(|s| key.ends_with(s)) {
-                Content::Json(serde_json::from_slice(&bytes).unwrap())
+                let mut json: Value = serde_json::from_slice(&bytes).unwrap();
+                // T3 Code only switches when this time changes. An empty name is its own theme.
+                if key.contains(".t3/") {
+                    let json = json.as_object_mut().unwrap();
+                    json.remove("defaultThemeSetAt");
+                    json.retain(|k, v| k != "defaultTheme" || v != "");
+                }
+                Content::Json(json)
             } else {
                 Content::Bytes(bytes)
             };
@@ -340,6 +375,33 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
             "#2e3440",
         ),
         ("AppData/Floorp/Profiles/f/chrome/userChrome.css", "#2e3440"),
+        (
+            "Home/.t3/userdata/settings.json",
+            r#""defaultTheme": "samarchy""#,
+        ),
+        ("Home/.t3/userdata/themes/samarchy.json", "#2e3440"),
+        (
+            "Home/.codex/config.toml",
+            "animations = false\ntheme = \"samarchy\"",
+        ),
+        ("Home/.codex/themes/samarchy.tmTheme", "#2e3440"),
+        ("Home/.gemini/settings.json", "samarchy.json"),
+        ("Home/.gemini/samarchy.json", "#2e3440"),
+        ("Home/.qwen/settings.json", "samarchy.json"),
+        ("Home/.qwen/samarchy.json", "#2e3440"),
+        (
+            "LocalAppData/crush/crush.json",
+            r#""active_theme": "samarchy""#,
+        ),
+        ("Home/.config/crush/themes/samarchy.json", "#2e3440"),
+        ("Home/.pi/agent/settings.json", r#""theme": "samarchy""#),
+        ("Home/.pi/agent/themes/samarchy.json", "#81a1c1"),
+        ("LocalAppData/hermes/config.yaml", "  skin: samarchy"),
+        ("LocalAppData/hermes/skins/samarchy.yaml", "#81a1c1"),
+        (
+            "Home/.aider.conf.yml",
+            "assistant-output-color: \"#81a1c1\"",
+        ),
         ("AppData/obs-studio/user.ini", "Theme=com.samarchy.Theme"),
         (
             "AppData/obs-studio/themes/Samarchy.ovt",
@@ -384,9 +446,17 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     let left: Vec<_> = after
         .keys()
         .filter(|k| {
-            ["Sublime", "Zed", "Notepad++", "obs-studio"]
-                .iter()
-                .any(|app| k.contains(app))
+            [
+                "Sublime",
+                "Zed",
+                "Notepad++",
+                "obs-studio",
+                "samarchy.json",
+                "samarchy.tmTheme",
+                "samarchy.yaml",
+            ]
+            .iter()
+            .any(|app| k.contains(app))
                 && !original.contains_key(*k)
         })
         .collect();

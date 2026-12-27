@@ -168,16 +168,28 @@ fn archive(root: &Path, name: &str, expected: Option<&str>) -> Result<PathBuf> {
         expected.is_none_or(|url| url == src.url),
         "Theme source changed"
     );
+    set_aside(root, name)
+}
+
+/// A new folder in theme-backups.
+pub fn backup_dir(root: &Path) -> Result<PathBuf> {
+    let backups = root.join("theme-backups");
+    fs::create_dir_all(&backups)?;
+    Ok(tempfile::tempdir_in(backups)?.keep())
+}
+
+/// Moves a theme to theme-backups, unless it's in use.
+pub fn set_aside(root: &Path, name: &str) -> Result<PathBuf> {
     ensure!(
         !history::is_active_or_undo(name)?,
         "Theme is active or needed for Undo"
     );
-    let backups = root.join("theme-backups");
-    fs::create_dir_all(&backups)?;
-    let backup = tempfile::tempdir_in(backups)?;
-    let target = backup.path().join(name);
-    fs::rename(root.join("themes").join(name), &target)?;
-    let _ = backup.keep();
+    let backup = backup_dir(root)?;
+    let target = backup.join(name);
+    if let Err(e) = fs::rename(root.join("themes").join(name), &target) {
+        let _ = fs::remove_dir(backup);
+        return Err(e.into());
+    }
     Ok(target)
 }
 

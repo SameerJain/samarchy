@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "Samarchy",
+  "appearance": "{{ theme_type }}",
+  "canvas": "{{ background }}",
+  "accent": "{{ accent }}",
+  "colors": {
+    "chrome": "{{ backgroundDark }}",
+    "toolbar": "{{ background }}",
+    "surface": "{{ mix background foreground 4% }}",
+    "surfaceRaised": "{{ mix background foreground 7% }}",
+    "surfaceOverlay": "{{ mix background foreground 7% }}",
+    "text": "{{ foreground }}",
+    "textMuted": "{{ mix foreground background 25% }}",
+    "border": "{{ mix background foreground 16% }}",
+    "input": "{{ mix background foreground 24% }}",
+    "focus": "{{ accent }}",
+    "error": "{{ red }}",
+    "warning": "{{ yellow }}",
+    "codeBackground": "{{ backgroundDark }}",
+    "codeForeground": "{{ foreground }}",
+    "messageSurface": "{{ mix background foreground 9% }}",
+    "messageForeground": "{{ foreground }}",
+    "sidebar": "{{ backgroundDark }}",
+    "sidebarForeground": "{{ foreground }}",
+    "sidebarBorder": "{{ mix background foreground 12% }}",
+    "terminalBackground": "{{ background }}",
+    "terminalForeground": "{{ foreground }}",
+    "terminalCursor": "{{ cursor }}",
+    "terminalSelection": "{{ selection_background }}"
+  }
+}

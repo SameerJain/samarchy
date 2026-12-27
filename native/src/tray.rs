@@ -430,10 +430,10 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     let m = Menu(unsafe { CreatePopupMenu() });
     item(m.0, 1, "Open picker", 0)?;
     item(m.0, 2, "Random theme", 0)?;
-    for (other, label) in [(false, "Omarchy"), (true, "Community")] {
+    for (section, label) in crate::palette::SECTIONS {
         let mut sub: HMENU = null_mut();
         for (i, t) in themes.iter().enumerate() {
-            if (t["section"] == "community") != other {
+            if t["section"] != section {
                 continue;
             }
             let Some(name) = t["name"].as_str() else {

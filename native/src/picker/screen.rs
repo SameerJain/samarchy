@@ -150,49 +150,41 @@ impl Picker {
         }
 
         ui.horizontal(|ui| {
-            for (fan, label) in [(false, "Omarchy"), (true, "Community")] {
-                let n = self
-                    .list
-                    .iter()
-                    .filter(|t| (t["section"] == "community") == fan)
-                    .count();
-                if ui
-                    .selectable_label(!self.stars && self.fan == fan, format!("{label} {n}"))
-                    .clicked()
-                {
-                    self.fan = fan;
-                    self.stars = false;
-                    self.search.clear();
-                }
-            }
+            self.section_tab(ui, 0);
+            self.section_tab(ui, 1);
         });
         let count = self
             .list
             .iter()
             .filter(|t| self.favorites[t["name"].as_str().unwrap()] == true)
             .count();
-        if ui
-            .selectable_label(self.stars, format!("★ Favorites  {count}"))
-            .clicked()
-        {
-            self.stars = true;
-            self.search.clear();
-        }
+        ui.horizontal(|ui| {
+            self.section_tab(ui, 2);
+            if ui
+                .selectable_label(self.stars, format!("★ Favorites {count}"))
+                .clicked()
+            {
+                self.stars = true;
+                self.search.clear();
+            }
+        });
         let q = self.search.trim().to_lowercase();
         let mut ids: Vec<usize> = self
             .list
             .iter()
             .enumerate()
-            .filter(|(_, t)| visible(t, &q, self.fan, self.stars, &self.favorites))
+            .filter(|(_, t)| visible(t, &q, self.section, self.stars, &self.favorites))
             .map(|(i, _)| i)
             .collect();
-        ids.sort_by_key(|i| self.list[*i]["section"] == "community");
+        ids.sort_by_key(|i| section(&self.list[*i]));
         if !ids.contains(&self.idx) {
             next = ids.first().copied()
         }
         if ids.is_empty() {
             ui.label(if self.stars && count == 0 {
                 "Star a theme to save it here."
+            } else if self.section == "mine" && q.is_empty() {
+                "Pick a theme and click Customize to make your own."
             } else {
                 "No matching themes"
             });
@@ -209,16 +201,16 @@ impl Picker {
             }
         }
         egui::ScrollArea::vertical()
-            .id_salt(("themes", self.fan, self.stars))
+            .id_salt(("themes", self.section, self.stars))
             .max_height(height - 117.)
             .show(ui, |ui| {
                 let mut last = None;
                 for i in ids {
                     let t = &self.list[i];
-                    let fan = t["section"] == "community";
-                    if !q.is_empty() && last != Some(fan) {
-                        ui.strong(if fan { "Community" } else { "Omarchy" });
-                        last = Some(fan)
+                    let group = section(t);
+                    if !q.is_empty() && last != Some(group) {
+                        ui.strong(palette::SECTIONS[group].1);
+                        last = Some(group)
                     }
                     ui.horizontal(|ui| {
                         let (rect, _) =
@@ -252,6 +244,12 @@ impl Picker {
 
     pub(super) fn theme_details(&mut self, ui: &mut egui::Ui, height: f32) {
         let width = ui.available_width();
+        if self.edit.is_some() {
+            self.edit_header(ui);
+            self.samples(ui, width, height * 0.39);
+            self.edit_colors(ui, width, height * 0.61 - 90.);
+            return;
+        }
         self.theme_header(ui);
         self.samples(ui, width, height * 0.39);
         self.wallpaper_choice(ui);
@@ -260,6 +258,8 @@ impl Picker {
 
     fn theme_header(&mut self, ui: &mut egui::Ui) {
         let mut next = None;
+        let mut edit = None;
+        let mut delete = false;
         ui.horizontal(|ui| {
             let t = &self.list[self.idx];
             let name = t["name"].as_str().unwrap();
@@ -286,13 +286,34 @@ impl Picker {
                 next = (0..self.list.len())
                     .filter(|i| {
                         *i != self.idx
-                            && visible(&self.list[*i], &q, self.fan, self.stars, &self.favorites)
+                            && visible(
+                                &self.list[*i],
+                                &q,
+                                self.section,
+                                self.stars,
+                                &self.favorites,
+                            )
                     })
                     .collect::<Vec<_>>()
                     .choose(&mut rand::thread_rng())
                     .copied();
                 if next.is_none() {
                     self.status = "No other matching theme".into();
+                }
+            }
+            if self.job.is_none() {
+                if custom::is_mine(t) {
+                    edit = ui.button("Edit").clicked().then_some(false);
+                    if ui.button("Duplicate").clicked() {
+                        edit = Some(true);
+                    }
+                    delete = ui.button("Delete").clicked();
+                } else if ui
+                    .button("Customize")
+                    .on_hover_text("Make your own version of this theme")
+                    .clicked()
+                {
+                    edit = Some(true);
                 }
             }
             ui.add(
@@ -302,6 +323,25 @@ impl Picker {
         });
         if let Some(i) = next {
             self.select(i)
+        }
+        if let Some(copy) = edit {
+            self.start_edit(copy)
+        }
+        if delete {
+            self.open_panel(Panel::Change(self.idx, true))
+        }
+    }
+
+    fn section_tab(&mut self, ui: &mut egui::Ui, i: usize) {
+        let (key, label) = palette::SECTIONS[i];
+        let n = self.list.iter().filter(|t| t["section"] == key).count();
+        if ui
+            .selectable_label(!self.stars && self.section == key, format!("{label} {n}"))
+            .clicked()
+        {
+            self.section = key;
+            self.stars = false;
+            self.search.clear();
         }
     }
 
@@ -406,7 +446,7 @@ impl Picker {
             let valid = visible(
                 &self.list[self.idx],
                 &self.search.trim().to_lowercase(),
-                self.fan,
+                self.section,
                 self.stars,
                 &self.favorites,
             ) && self.panel.is_none();

@@ -45,7 +45,10 @@ impl Picker {
         }
     }
     pub(super) fn samples(&mut self, ui: &mut egui::Ui, width: f32, height: f32) {
-        let t = &self.list[self.idx];
+        let t = match &self.edit {
+            Some(edit) => &edit.draft.theme,
+            None => &self.list[self.idx],
+        };
         let monitor = ui
             .input(|i| i.viewport().monitor_size)
             .unwrap_or(Vec2::new(16., 9.));
@@ -270,7 +273,8 @@ impl Picker {
                 Panel::Change(i, remove) => {
                     let t = &self.list[i];
                     let name = t["name"].as_str().unwrap().to_string();
-                    ui.strong(&name);
+                    let mine = custom::is_mine(t);
+                    ui.strong(t["displayName"].as_str().unwrap());
                     ui.label(t["source"].as_str().unwrap_or_default());
                     ui.label("The current folder will be saved in theme-backups. Active themes and themes needed for undo are protected.");
                     if !remove {
@@ -281,7 +285,7 @@ impl Picker {
                         self.reload = true;
                         self.logs.clear();
                         self.status = "Updating library…".into();
-                        self.job = Some(thread::spawn(move || if remove { community::remove(&root, &name) } else { community::refresh(&root, &name) }));
+                        self.job = Some(thread::spawn(move || if mine { custom::remove(&root, &name) } else if remove { community::remove(&root, &name) } else { community::refresh(&root, &name) }));
                         ui.close();
                     }
                 }
@@ -335,14 +339,15 @@ mod tests {
         let a = json!({"name":"nord","displayName":"Nord","section":"samarchy"});
         let b = json!({"name":"aura","displayName":"Aura","section":"community"});
         let f = json!({"aura":true});
-        assert!(!visible(&a, "", true, false, &f));
-        assert!(visible(&b, "", true, false, &f));
-        assert!(visible(&a, "nor", true, false, &f));
-        assert!(!visible(&a, "nor", true, true, &f));
-        assert!(visible(&b, "", false, true, &f));
+        assert!(!visible(&a, "", "community", false, &f));
+        assert!(visible(&b, "", "community", false, &f));
+        assert!(visible(&a, "nor", "community", false, &f));
+        assert!(!visible(&a, "nor", "community", true, &f));
+        assert!(visible(&b, "", "samarchy", true, &f));
         let day = json!({"name":"a","displayName":"A","windows":{"personalizeAppsLight":1}});
         assert!(
-            visible(&day, "light", false, false, &f) && !visible(&day, "dark", false, false, &f)
+            visible(&day, "light", "samarchy", false, &f)
+                && !visible(&day, "dark", "samarchy", false, &f)
         );
     }
     #[test]
