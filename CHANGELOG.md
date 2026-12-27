@@ -5,6 +5,8 @@
 - **Make your own themes.** Click **Customize** on any theme, change its colors, or take colors and wallpapers from other themes. Your themes are kept in a new **My themes** list, where you can edit, duplicate or delete them.
 - Eight more AI coding tools follow the theme: T3 Code, Codex CLI, Gemini CLI, Qwen Code, Crush, Pi, Hermes Agent and Aider. OpenCode and Claude Code already did.
 - The new tools were checked with their own command lines and theme loaders. T3 Code's window and Codex's colors have not been seen on screen yet, so please report anything that looks wrong.
+- **Samarchy updates itself.** While it runs in the tray it installs new versions once its window is closed, then says so. Turn it off with **Update automatically** in the tray menu or in **Manage**. On connections with a data limit it only tells you.
+- A **GitHub** button opens the project page, for help, source code and reporting problems.
 - **Samarchy opens faster.** Themes load while the window starts, and only the graphics system it needs is started. The first open after an install or restart no longer waits for the Start menu entry.
 - **Wallpaper previews show up right away** once you have looked at a theme before. Clicking a theme no longer waits before loading its picture.
 

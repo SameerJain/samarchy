@@ -159,6 +159,24 @@ jobs:
             if ($replaced) { break }
           }
           if (!$replaced) { throw "Outdated tray: expected a new tray app and picker. Before: $before. Now: $now" }
+          Get-Process Samarchy | Stop-Process -PassThru | Wait-Process
+
+          # The window must open even when the installed graphics drivers do not work, and not take forever.
+          $env:VK_DRIVER_FILES = $env:VK_ICD_FILENAMES = 'C:\missing.json'
+          Start-Process $new -ArgumentList '--picker'
+          for ($i = 0; $i -lt 30 -and !(Get-Picker); $i++) { Start-Sleep 1 }
+          if (!(Get-Picker)) { throw 'The window did not open within 30 seconds without a graphics driver' }
+          $env:VK_DRIVER_FILES = $env:VK_ICD_FILENAMES = $null
+          Get-Process Samarchy | Stop-Process -PassThru | Wait-Process
+
+          # An automatic update must replace the tray app without opening the picker.
+          Start-Process $new -ArgumentList '--startup'
+          Start-Sleep 5
+          $before = @((Get-Process Samarchy).Id)
+          Start-Process $new -ArgumentList '--updated'
+          Start-Sleep 15
+          $now = @((Get-Process Samarchy -ErrorAction SilentlyContinue).Id)
+          if ($before.Count -ne 1 -or $now.Count -ne 1 -or $now[0] -eq $before[0]) { throw "Automatic update: expected only a new tray app. Before: $before. Now: $now" }
           Get-Process Samarchy | Stop-Process
 
       - name: Publish GitHub Release
@@ -170,6 +188,61 @@ jobs:
           $notes.Trim() | Set-Content release-notes.md -Encoding utf8NoBOM
           $files = 'Samarchy-Setup.exe', 'Samarchy-Setup.exe.sha256', 'Samarchy-win-x64.zip', 'Samarchy-win-x64.zip.sha256', 'OmarchyThemeSystem-win-x64.zip', 'OmarchyThemeSystem-win-x64.zip.sha256'
           gh release create '${{ github.ref_name }}' @files --notes-file release-notes.md || gh release upload '${{ github.ref_name }}' @files --clobber
+
+      # A broken automatic update could not be fixed by a later one, so an app that thinks it is
+      # older has to update itself to the release that was just published.
+      - name: Test the automatic update
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = "$env:LOCALAPPDATA\Programs\Samarchy"
+          $exe = "$root\dist\Samarchy.exe"
+          (Get-Content native/Cargo.toml -Raw) -replace '(?m)^version = ".*"', 'version = "3.0.0"' | Set-Content native/Cargo.toml
+          cargo +stable build --release --manifest-path native/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          Copy-Item native/target/release/samarchy.exe $exe -Force
+          Set-Content "$root\VERSION" 'v3.0.0' -NoNewline
+          Start-Process $exe -ArgumentList '--startup'
+          Start-Sleep 2
+          $before = @((Get-Process Samarchy).Id)
+          # It tries again after 10 minutes if GitHub does not answer the first time.
+          for ($i = 0; $i -lt 900; $i++) {
+            Start-Sleep 1
+            $now = @((Get-Process Samarchy -ErrorAction SilentlyContinue).Id)
+            $version = (Get-Content "$root\VERSION" -Raw).Trim()
+            $done = $version -eq '${{ github.ref_name }}' -and $now.Count -eq 1 -and $now[0] -ne $before[0]
+            if ($done) { break }
+          }
+          Get-Process Samarchy -ErrorAction SilentlyContinue | Stop-Process
+          if (!$done) { throw "The app did not update itself. Version: $version. Before: $before. Now: $now" }
+
+      - name: Test the published installer
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:SAMARCHY_TEST = '1'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'published'
+          New-Item $env:LOCALAPPDATA -ItemType Directory | Out-Null
+          $url = 'https://github.com/${{ github.repository }}/releases/latest/download/Samarchy-Setup.exe'
+          $setup = "$env:RUNNER_TEMP\Published-Setup.exe"
+          curl.exe -fsSL --retry 5 -o $setup $url
+          $sum = (curl.exe -fsSL --retry 5 "$url.sha256").Split(' ')[0]
+          if ((Get-FileHash $setup).Hash -ne $sum) { throw 'The published installer does not match its checksum' }
+          $p = Start-Process $setup -ArgumentList '--quiet' -Wait -PassThru
+          $root = "$env:LOCALAPPDATA\Programs\Samarchy"
+          if ($p.ExitCode -ne 0 -or (Get-Content "$root\VERSION" -Raw).Trim() -ne '${{ github.ref_name }}') { throw 'The published installer did not install this release' }
+          $p = Start-Process "$root\dist\Samarchy.exe" -ArgumentList '--smoke' -PassThru
+          if (!$p.WaitForExit(60000) -or $p.ExitCode -ne 0) { throw 'The published app does not open' }
+
+      # Apps only update to the latest release, and a pre-release never counts as that.
+      - name: Pull a broken release
+        if: failure() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit '${{ github.ref_name }}' --prerelease
 
       # provenance attestation ties the files to this repo and workflow, so anyone can verify it came from here
       - name: Attest release files

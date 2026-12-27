@@ -241,6 +241,12 @@ impl Picker {
                     });
                 }
                 Panel::Manage => {
+                    if ui.checkbox(&mut self.auto_update, "Update Samarchy automatically").changed()
+                        && let Err(e) = updates::set_auto(self.auto_update)
+                    {
+                        self.auto_update = !self.auto_update;
+                        self.status = e.to_string();
+                    }
                     let mut only=self.favorites["$random"]==true;
                     if ui.checkbox(&mut only,"Tray and daily random themes use favorites only").changed(){
                         self.favorites["$random"]=json!(only);

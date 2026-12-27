@@ -30,6 +30,10 @@ impl Picker {
             self.daily_change(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.update_button(ui);
+                if ui.button("GitHub").clicked() {
+                    let url = "https://github.com/SameerJain/samarchy";
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                }
                 for (label, panel) in [
                     ("Manage", Panel::Manage),
                     ("History", Panel::History),

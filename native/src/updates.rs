@@ -106,6 +106,57 @@ pub fn available() -> Result<Option<Release>> {
     }))
 }
 
+const AUTO: &str = "autoUpdate";
+
+/// On unless it was turned off.
+pub fn auto(settings: &Value) -> bool {
+    settings[AUTO] != false
+}
+
+pub fn set_auto(on: bool) -> Result<()> {
+    let path = data_dir().join("app.json");
+    let mut p = prefs(&path)?;
+    p[AUTO] = json!(on);
+    write(path, serde_json::to_vec_pretty(&p)?)
+}
+
+/// Whether Windows says this connection has a data limit, like a phone hotspot.
+pub fn metered() -> bool {
+    use std::{ffi::c_void, ptr::null};
+    use windows_sys::{Win32::System::Com::*, core::GUID};
+    // windows-sys does not have this COM interface.
+    #[repr(C)]
+    struct CostManager {
+        query_and_add_ref: [usize; 2],
+        release: unsafe extern "system" fn(*mut c_void) -> u32,
+        get_cost: unsafe extern "system" fn(*mut c_void, *mut u32, *const c_void) -> i32,
+    }
+    const NETWORKS: GUID = GUID::from_u128(0xdcb00c01_570f_4a9b_8d69_199fdba5723b);
+    const COSTS: GUID = GUID::from_u128(0xdcb00008_570f_4a9b_8d69_199fdba5723b);
+    const FIXED_VARIABLE_OR_ROAMING: u32 = 0x2 | 0x4 | 0x40000;
+    let mut cost = 0;
+    unsafe {
+        if CoInitializeEx(null(), COINIT_MULTITHREADED as u32) < 0 {
+            return false;
+        }
+        let mut obj = std::ptr::null_mut();
+        if CoCreateInstance(
+            &NETWORKS,
+            std::ptr::null_mut(),
+            CLSCTX_ALL,
+            &COSTS,
+            &mut obj,
+        ) >= 0
+        {
+            let table = &**obj.cast::<*const CostManager>();
+            (table.get_cost)(obj, &mut cost, null());
+            (table.release)(obj);
+        }
+        CoUninitialize();
+    }
+    cost & FIXED_VARIABLE_OR_ROAMING != 0
+}
+
 /// Reports what it is doing and how much is done, from 0 to 1.
 pub fn update(root: &Path, found: Option<Release>, report: impl Fn(String, f32)) -> Result<String> {
     report("Looking for an update…".into(), 0.);
@@ -341,6 +392,15 @@ pub fn install_release(root: &Path, stage: &Path, report: impl Fn(f32)) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_update_is_on_until_turned_off() {
+        assert!(auto(&json!({})));
+        assert!(auto(&json!({"changeDaily": true})));
+        assert!(!auto(&json!({"autoUpdate": false})));
+        // Only checks that asking Windows works. The answer depends on the network.
+        metered();
+    }
 
     #[test]
     fn old_named_exe_hands_over_to_the_one_updates_replace() -> Result<()> {

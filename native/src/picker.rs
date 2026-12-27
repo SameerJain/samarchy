@@ -126,6 +126,7 @@ struct Picker {
     defs: Vec<(Value, bool, bool)>,
     daily: bool,
     daily_time: u32,
+    auto_update: bool,
     status: String,
     logs: String,
     url: String,
@@ -518,11 +519,13 @@ fn look_for_update(update: Arc<OnceLock<updates::Release>>, ctx: egui::Context) 
     });
 }
 
+pub fn is_open() -> bool {
+    fs::File::open(data_dir().join("picker.lock")).is_ok_and(|lock| lock.try_lock().is_err())
+}
+
 /// The loading card, unless a picker is already open and only needs to come forward.
 pub fn opening_card() -> Option<splash::Splash> {
-    let open =
-        fs::File::open(data_dir().join("picker.lock")).is_ok_and(|lock| lock.try_lock().is_err());
-    (!open).then(|| splash::Splash::new("Opening Samarchy…"))
+    (!is_open()).then(|| splash::Splash::new("Opening Samarchy…"))
 }
 
 /// Room for everything, but never under the taskbar, where Apply would be out of reach.
@@ -664,6 +667,7 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         defs,
         daily: settings[daily::ON] == true,
         daily_time: daily::time(&settings),
+        auto_update: updates::auto(&settings),
         search: String::new(),
         section: palette::SECTIONS[0].0,
         edit: None,

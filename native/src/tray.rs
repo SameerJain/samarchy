@@ -1,4 +1,9 @@
-use crate::{daily, picker::opening_card, splash::Splash};
+use crate::{
+    daily,
+    picker::{self, opening_card},
+    splash::Splash,
+    updates,
+};
 use anyhow::{Result, ensure};
 use chrono::{Local, NaiveDateTime};
 use rand::seq::IteratorRandom;
@@ -11,7 +16,10 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     ptr::{null, null_mut},
-    sync::mpsc::{self, Sender},
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc::{self, Sender},
+    },
     thread,
 };
 use windows_sys::{
@@ -43,6 +51,8 @@ const OLD_CLASS: *const u16 = w!("OmarchyThemeSystemTray");
 const OLD_NAME: &str = "Omarchy Theme System for Windows";
 const CALLBACK: u32 = WM_APP + 1;
 const UPDATE: u32 = WM_APP + 2;
+const INSTALLED: WPARAM = 1;
+static INSTALLING: AtomicBool = AtomicBool::new(false);
 static NEW_VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 const RANDOM: &str = "randomizeOnStartup";
 
@@ -106,8 +116,7 @@ pub fn close() -> Result<()> {
             }
             if !busy {
                 // The picker can outlive the tray app while its window closes.
-                busy = fs::File::open(crate::data_dir().join("picker.lock"))
-                    .is_ok_and(|lock| lock.try_lock().is_err());
+                busy = picker::is_open();
             }
             if !busy {
                 return Ok(());
@@ -277,7 +286,7 @@ fn uninstall(root: &Path) -> Result<()> {
 }
 
 /// Keeps the loading card up until the picker's own process shows its card in the same place.
-fn picker(_card: Option<Splash>) -> Result<()> {
+fn open_picker(_card: Option<Splash>) -> Result<()> {
     let child = Command::new(env::current_exe()?).arg("--picker").spawn()?;
     unsafe { WaitForInputIdle(child.as_raw_handle(), 5000) };
     Ok(())
@@ -448,7 +457,7 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
             }
             item(
                 sub,
-                8 + i,
+                9 + i,
                 &title(t).replace('&', "&&"),
                 checked(Some(name) == selected),
             )?;
@@ -468,6 +477,7 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
         &format!("Change theme daily at {}", daily::clock(daily::time(&p))),
         checked(p[daily::ON] == true),
     )?;
+    item(m.0, 8, "Update automatically", checked(updates::auto(&p)))?;
     item(m.0, 6, "Pre-install all themes", 0)?;
     item(m.0, 0, "", MF_SEPARATOR)?;
     item(m.0, 7, "Exit", 0)?;
@@ -490,15 +500,16 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     };
     match choice {
         0 => (),
-        1 => picker(opening_card())?,
+        1 => open_picker(opening_card())?,
         2 => tx.send(Job::Random(true))?,
         3 => startup(!enabled)?,
         4 => toggle(RANDOM, tx)?,
         5 => toggle(daily::ON, tx)?,
         6 => tx.send(Job::Preinstall)?,
         7 => unsafe { PostQuitMessage(0) },
+        8 => updates::set_auto(!updates::auto(&p))?,
         id => {
-            let t = &themes[id as usize - 8];
+            let t = &themes[id as usize - 9];
             tx.send(Job::Theme(
                 t["name"].as_str().unwrap().to_owned(),
                 title(t).to_owned(),
@@ -544,7 +555,41 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     }
 }
 
-fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
+/// Looks for a new version every few hours. Installs it when that is allowed, or else says so once.
+fn keep_updated(root: &Path, hwnd: usize) {
+    let minutes = |n: u64| std::time::Duration::from_secs(n * 60);
+    let post = |what| unsafe { PostMessageW(hwnd as HWND, UPDATE, what, 0) };
+    loop {
+        let found = updates::available();
+        if let Ok(Some(release)) = &found {
+            // Never under an open window. It has its own Update button, and a switch for this.
+            while picker::is_open() {
+                thread::sleep(std::time::Duration::from_secs(5));
+            }
+            let automatic = updates::auto(&settings().unwrap_or_default())
+                && !root.join(".git").exists()
+                && !updates::metered();
+            let installing = |_, part| INSTALLING.store(part > 0.8, Relaxed);
+            let done =
+                automatic && updates::update(root, Some(release.clone()), installing).is_ok();
+            INSTALLING.store(false, Relaxed);
+            if done {
+                while picker::is_open() {
+                    thread::sleep(std::time::Duration::from_secs(5));
+                }
+                post(INSTALLED);
+                return;
+            }
+            if NEW_VERSION.set(release.tag.clone()).is_ok() {
+                post(0);
+            }
+        }
+        // Right after signing in there is often no internet yet.
+        thread::sleep(minutes(if found.is_err() { 10 } else { 6 * 60 }));
+    }
+}
+
+fn run_tray(root: &Path, login: bool, updated: bool, card: Option<Splash>) -> Result<()> {
     unsafe {
         // Without this Windows stretches the menu and it looks blurry on scaled displays.
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -601,17 +646,15 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
                     }
                 }
             });
-            let update = &NEW_VERSION;
-            thread::spawn(move || {
-                if let Ok(Some(release)) = crate::updates::available() {
-                    let _ = update.set(release.tag);
-                    PostMessageW(handle as HWND, UPDATE, 0, 0);
-                }
-            });
-            let initial = if login {
+            let updating = root.to_owned();
+            thread::spawn(move || keep_updated(&updating, handle));
+            let initial = if updated {
+                notify(hwnd, &format!("Updated to {VERSION}"));
+                Ok(())
+            } else if login {
                 schedule(&tx, true)
             } else {
-                picker(card)
+                open_picker(card)
             };
             if let Err(e) = initial {
                 notify(hwnd, &format!("{e:#}"));
@@ -624,13 +667,23 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
                     _ => (),
                 }
                 let result = match msg.message {
-                    CALLBACK if msg.lParam as u32 == WM_LBUTTONDBLCLK => picker(opening_card()),
+                    CALLBACK if msg.lParam as u32 == WM_LBUTTONDBLCLK => {
+                        open_picker(opening_card())
+                    }
                     CALLBACK if msg.lParam as u32 == WM_RBUTTONUP => menu(hwnd, root, &tx),
                     WM_TIMER if msg.wParam == 1 => {
                         if !visible {
                             visible = Shell_NotifyIconW(NIM_ADD, &icon) != 0;
                         }
                         schedule(&tx, false)
+                    }
+                    UPDATE if msg.wParam == INSTALLED => {
+                        // The new version closes this one.
+                        Command::new(root.join(updates::EXE))
+                            .arg("--updated")
+                            .spawn()
+                            .map(|_| ())
+                            .map_err(Into::into)
                     }
                     UPDATE => {
                         let tag = NEW_VERSION.get().map_or("", |s| s);
@@ -656,6 +709,10 @@ fn run_tray(root: &Path, login: bool, card: Option<Splash>) -> Result<()> {
             }
         });
         Shell_NotifyIconW(NIM_DELETE, &icon);
+        // Stopping halfway would leave a mix of two versions.
+        while INSTALLING.load(Relaxed) {
+            thread::sleep(std::time::Duration::from_millis(50));
+        }
         DestroyWindow(hwnd);
         UnregisterClassW(CLASS, instance);
         result
@@ -681,7 +738,12 @@ pub fn start(root: &Path, mut card: Option<Splash>) -> Result<()> {
     }
     let login = env::args_os().skip(1).any(|a| a == "--startup");
     let restart = env::args_os().skip(1).any(|a| a == "--restart");
-    if restart || !login && outdated_tray() {
+    // After an automatic update only the tray app restarts, without opening anything.
+    let updated = env::args_os().skip(1).any(|a| a == "--updated");
+    if updated {
+        // The old one first finishes the theme change it is working on.
+        let _ = (0..12).any(|_| close().is_ok());
+    } else if restart || !login && outdated_tray() {
         card = card.or_else(|| Some(Splash::new("Restarting Samarchy…")));
         // If the old app hangs, still open the picker.
         let _ = close();
@@ -691,7 +753,11 @@ pub fn start(root: &Path, mut card: Option<Splash>) -> Result<()> {
         return Err(io::Error::last_os_error().into());
     }
     let result = if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        if login { Ok(()) } else { picker(card) }
+        if login || updated {
+            Ok(())
+        } else {
+            open_picker(card)
+        }
     } else {
         // In the background, so the picker does not wait for the Start menu and registry.
         let registered = root.to_owned();
@@ -700,7 +766,7 @@ pub fn start(root: &Path, mut card: Option<Splash>) -> Result<()> {
                 eprintln!("Samarchy registration failed: {e:#}");
             }
         });
-        run_tray(root, login, card)
+        run_tray(root, login, updated, card)
     };
     unsafe {
         CloseHandle(mutex);
