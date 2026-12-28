@@ -52,13 +52,13 @@ impl Picker {
         let monitor = ui
             .input(|i| i.viewport().monitor_size)
             .unwrap_or(Vec2::new(16., 9.));
+        // The wallpaper gets up to half the width, without empty space around it in odd shapes.
+        let shape = monitor.x / monitor.y;
+        let half = width * 0.5 - 6.;
+        let height = height.min((half / shape).max(200.));
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::hover());
-        let split = rect.left() + width * 0.5;
-        let left = egui::Rect::from_min_max(rect.min, egui::pos2(split - 6., rect.bottom()));
-        let screen = egui::Rect::from_center_size(
-            left.center(),
-            screen_size(left.size(), monitor.x / monitor.y),
-        );
+        let size = screen_size(Vec2::new(half, height), shape);
+        let screen = egui::Rect::from_min_size(rect.min, size);
         let paint = ui.painter_at(screen);
         paint.rect_filled(screen, 0., color(t, "background"));
         if let Some(tex) = &self.texture {
@@ -85,7 +85,8 @@ impl Picker {
                 color(t, "foreground"),
             );
         }
-        let right = egui::Rect::from_min_max(egui::pos2(split + 6., rect.top()), rect.max);
+        let right =
+            egui::Rect::from_min_max(egui::pos2(screen.right() + 12., rect.top()), rect.max);
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(right));
         let (selected, _) = previews::APPS[self.app_preview];
         egui::ComboBox::from_id_salt("preview")
@@ -153,7 +154,7 @@ impl Picker {
         let Some(panel) = self.panel else { return };
         let height = ui.ctx().content_rect().height() * 0.61;
         let modal = egui::Modal::new(egui::Id::unique("library")).show(ui.ctx(), |ui| {
-            ui.set_width(620.);
+            ui.set_width(620_f32.min(ui.ctx().content_rect().width() - 60.));
             ui.horizontal(|ui| {
                 ui.heading(match panel {
                     Panel::Health => "App status",

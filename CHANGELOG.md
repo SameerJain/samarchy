@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.9
+
+- **The window works at any size** down to 500 by 400, so it fits in a tile, half a screen or a small laptop. Buttons no longer cover each other, nothing is cut off at the bottom, and previews no longer leave big gaps in tall or wide windows.
+- The list opens with your current theme in view.
+
 ## 3.0.8
 
 - **Make your own themes.** Click **Customize** on any theme, change its colors, or take colors and wallpapers from other themes. Your themes are kept in a new **My themes** list, where you can edit, duplicate or delete them.

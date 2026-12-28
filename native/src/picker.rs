@@ -101,6 +101,7 @@ fn section(t: &Value) -> usize {
         .position(|(key, _)| t["section"] == *key);
     found.unwrap_or_default()
 }
+const SMALLEST: [f32; 2] = [500., 400.];
 const BLUE: Color32 = Color32::from_rgb(149, 202, 247);
 
 /// What a running job tells the progress window.
@@ -437,7 +438,10 @@ impl eframe::App for Picker {
                     egui::Layout::top_down(egui::Align::Min),
                 )
             };
-            let height = ui.available_height() - 58.;
+            // Tiled windows can be any size. A narrow one shows the status on its own line.
+            let narrow = ui.available_width() < 640.;
+            let footer = if narrow { 88. } else { 58. };
+            let height = (ui.available_height() - footer).max(0.);
             let mut enter = false;
             ui.horizontal_top(|ui| {
                 let (size, layout) = column(225., height);
@@ -449,9 +453,12 @@ impl eframe::App for Picker {
             });
             ui.separator();
             if self.edit.is_some() {
-                self.edit_actions(ui);
+                self.edit_actions(ui, narrow);
             } else {
-                self.actions(ui, enter);
+                self.actions(ui, enter, narrow);
+            }
+            if narrow {
+                self.show_status(ui);
             }
             if self.progress.is_some() {
                 self.show_progress(ui);
@@ -529,23 +536,31 @@ pub fn opening_card() -> Option<splash::Splash> {
 }
 
 /// Room for everything, but never under the taskbar, where Apply would be out of reach.
-fn height() -> f32 {
+fn size() -> [f32; 2] {
     use windows_sys::Win32::{
         Foundation::RECT,
         UI::{HiDpi::GetDpiForSystem, WindowsAndMessaging::*},
     };
     let mut work = RECT::default();
-    let (screen, dpi) = unsafe {
+    let (width, screen, dpi) = unsafe {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut work).cast(), 0);
-        (GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem())
+        (
+            GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN),
+            GetDpiForSystem(),
+        )
     };
-    fitting_height(screen, work.bottom - work.top, dpi)
+    let width = width as f32 * 96. / dpi as f32 - 40.;
+    [
+        width.clamp(SMALLEST[0], 1020.),
+        fitting_height(screen, work.bottom - work.top, dpi),
+    ]
 }
 
 // The window is centered without its title bar, so that and the taskbar count on both sides.
 fn fitting_height(screen: i32, work: i32, dpi: u32) -> f32 {
     let title_bar = 40.;
-    ((2 * work - screen) as f32 * 96. / dpi as f32 - 2. * title_bar).clamp(560., 740.)
+    ((2 * work - screen) as f32 * 96. / dpi as f32 - 2. * title_bar).clamp(SMALLEST[1], 740.)
 }
 
 pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<()> {
@@ -568,12 +583,14 @@ pub fn open(root: &Path, smoke: bool, splash: Option<splash::Splash>) -> Result<
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon()?)
-            .with_inner_size(if smoke && env::var_os("SAMARCHY_SMALL").is_some() {
-                [820., 560.]
-            } else {
-                [1020., height()]
+            .with_inner_size(match env::var("SAMARCHY_SIZE") {
+                Ok(size) if smoke => {
+                    let (w, h) = size.split_once('x').context("Use a size like 820x560")?;
+                    [w.parse()?, h.parse()?]
+                }
+                _ => size(),
             })
-            .with_min_inner_size([820., 560.]),
+            .with_min_inner_size(SMALLEST),
         // Open where the loading card was.
         centered: true,
         ..Default::default()
@@ -745,6 +762,6 @@ mod tests {
         assert_eq!(fitting_height(1080, 1032, 96), 740.);
         assert_eq!(fitting_height(768, 720, 96), 592.);
         assert_eq!(fitting_height(1080, 1020, 120), 688.);
-        assert_eq!(fitting_height(1080, 1008, 144), 560.);
+        assert_eq!(fitting_height(1080, 1008, 144), 544.);
     }
 }

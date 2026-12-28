@@ -45,7 +45,7 @@ impl Picker {
 
     pub(super) fn edit_header(&mut self, ui: &mut egui::Ui) {
         let Some(edit) = &mut self.edit else { return };
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let label = ui.label("Theme name");
             ui.add(
                 egui::TextEdit::singleline(&mut edit.draft.title)
@@ -63,13 +63,18 @@ impl Picker {
         });
     }
 
-    pub(super) fn edit_colors(&mut self, ui: &mut egui::Ui, width: f32, height: f32) {
+    pub(super) fn edit_colors(
+        &mut self,
+        ui: &mut egui::Ui,
+        width: f32,
+        left: impl Fn(&egui::Ui) -> f32,
+    ) {
         let Some(edit) = &mut self.edit else { return };
         let from = &self.list[self.idx];
         let mut walls = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let title = from["displayName"].as_str().unwrap();
-            ui.add(egui::Label::new(format!("Take from {title}:")).truncate())
+            ui.label(format!("Take from {title}:"))
                 .on_hover_text("Click any theme on the left to take parts from it");
             if ui.button("Main colors").clicked() {
                 edit.draft.mix(from, &COLORS[..MAIN]);
@@ -81,7 +86,7 @@ impl Picker {
         });
         egui::ScrollArea::vertical()
             .id_salt("colors")
-            .max_height(height)
+            .max_height(left(ui))
             .show(ui, |ui| {
                 let cols = (width / 230.).floor().max(1.) as usize;
                 for (part, label) in [(0..MAIN, "Main"), (MAIN..COLORS.len(), "Terminal and code")]
@@ -104,13 +109,14 @@ impl Picker {
         }
     }
 
-    pub(super) fn edit_actions(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn edit_actions(&mut self, ui: &mut egui::Ui, narrow: bool) {
         ui.horizontal(|ui| {
             let save = egui::Button::new(RichText::new("Save theme").color(Color32::BLACK));
             let save = ui.add(save.fill(BLUE)).clicked();
             let cancel = ui.button("Cancel").clicked();
-            ui.add(egui::Label::new(&self.status).truncate())
-                .on_hover_text(&self.status);
+            if !narrow {
+                self.show_status(ui);
+            }
             let Some(edit) = &self.edit else { return };
             if cancel {
                 let from = edit.from.clone();

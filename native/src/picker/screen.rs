@@ -24,58 +24,78 @@ impl Picker {
     }
 
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let mut needed = 730.;
+        if self.daily {
+            needed += 100.;
+        }
+        if self.update.get().is_some() {
+            needed += 45.;
+        }
+        let one_row = ui.available_width() >= needed;
         ui.horizontal(|ui| {
             ui.weak(env!("CARGO_PKG_VERSION"));
             ui.separator();
             self.daily_change(ui);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.update_button(ui);
-                if ui.button("GitHub").clicked() {
-                    let url = "https://github.com/SameerJain/samarchy";
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+            if one_row {
+                self.toolbar_buttons(ui);
+            }
+        });
+        if !one_row {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                self.toolbar_buttons(ui)
+            });
+        }
+    }
+
+    fn toolbar_buttons(&mut self, ui: &mut egui::Ui) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            self.update_button(ui);
+            if ui.button("GitHub").clicked() {
+                let url = "https://github.com/SameerJain/samarchy";
+                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+            }
+            for (label, panel) in [
+                ("Manage", Panel::Manage),
+                ("History", Panel::History),
+                ("App status", Panel::Health),
+            ] {
+                if ui
+                    .add_enabled(self.job.is_none(), egui::Button::new(label))
+                    .clicked()
+                {
+                    self.open_panel(panel)
                 }
-                for (label, panel) in [
-                    ("Manage", Panel::Manage),
-                    ("History", Panel::History),
-                    ("App status", Panel::Health),
-                ] {
-                    if ui
-                        .add_enabled(self.job.is_none(), egui::Button::new(label))
-                        .clicked()
-                    {
-                        self.open_panel(panel)
-                    }
+            }
+            let install = ui.button("Install theme");
+            let menu = egui::Popup::menu(&install)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            menu.show(|ui| {
+                ui.label(
+                    "Use trusted themes only. They can run Lua and install editor extensions.",
+                );
+                let url = ui.add(
+                    egui::TextEdit::singleline(&mut self.url)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .hint_text("https://github.com/owner/theme")
+                        .desired_width(300.),
+                );
+                if install.clicked() {
+                    url.request_focus();
                 }
-                let install = ui.button("Install theme");
-                let menu = egui::Popup::menu(&install)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-                menu.show(|ui| {
-                    ui.label(
-                        "Use trusted themes only. They can run Lua and install editor extensions.",
-                    );
-                    let url = ui.add(
-                        egui::TextEdit::singleline(&mut self.url)
-                            .align(egui::Align2::LEFT_CENTER)
-                            .hint_text("https://github.com/owner/theme")
-                            .desired_width(300.),
-                    );
-                    if install.clicked() {
-                        url.request_focus();
-                    }
-                    let ready = self.job.is_none() && !self.url.trim().is_empty();
-                    if ui
-                        .add_enabled(ready, egui::Button::new("Install"))
-                        .clicked()
-                    {
-                        let root = self.root.clone();
-                        let url = self.url.clone();
-                        self.logs.clear();
-                        self.reload = true;
-                        self.status = "Downloading theme…".into();
-                        self.job = Some(thread::spawn(move || community::install(&root, &url)));
-                        ui.close()
-                    }
-                });
+                let ready = self.job.is_none() && !self.url.trim().is_empty();
+                if ui
+                    .add_enabled(ready, egui::Button::new("Install"))
+                    .clicked()
+                {
+                    let root = self.root.clone();
+                    let url = self.url.clone();
+                    self.logs.clear();
+                    self.reload = true;
+                    self.status = "Downloading theme…".into();
+                    self.job = Some(thread::spawn(move || community::install(&root, &url)));
+                    ui.close()
+                }
             });
         });
     }
@@ -234,7 +254,9 @@ impl Picker {
                         if r.clicked() {
                             next = Some(i)
                         }
-                        if next == Some(i) || initial && self.idx == i {
+                        if initial && self.idx == i {
+                            r.scroll_to_me_animation(None, egui::style::ScrollAnimation::none())
+                        } else if next == Some(i) {
                             r.scroll_to_me(None)
                         }
                     });
@@ -248,23 +270,47 @@ impl Picker {
 
     pub(super) fn theme_details(&mut self, ui: &mut egui::Ui, height: f32) {
         let width = ui.available_width();
+        // Too short for everything, so all of it scrolls together.
+        if height < 340. {
+            egui::ScrollArea::vertical()
+                .id_salt("details")
+                .max_height(height)
+                .show(ui, |ui| {
+                    self.theme_parts(ui, width - 14., 150., f32::INFINITY)
+                });
+        } else {
+            self.theme_parts(ui, width, height * 0.39, height);
+        }
+    }
+
+    fn theme_parts(&mut self, ui: &mut egui::Ui, width: f32, samples: f32, height: f32) {
+        ui.set_max_width(width);
+        let top = ui.cursor().top();
+        let left = |ui: &egui::Ui| (height - (ui.cursor().top() - top)).max(60.);
         if self.edit.is_some() {
             self.edit_header(ui);
-            self.samples(ui, width, height * 0.39);
-            self.edit_colors(ui, width, height * 0.61 - 90.);
+            self.samples(ui, width, samples);
+            self.edit_colors(ui, width, left);
             return;
         }
         self.theme_header(ui);
-        self.samples(ui, width, height * 0.39);
+        self.samples(ui, width, samples);
         self.wallpaper_choice(ui);
-        self.app_choice(ui, width, height * 0.61 - 129.);
+        self.app_choice(ui, width, left);
     }
 
     fn theme_header(&mut self, ui: &mut egui::Ui) {
         let mut next = None;
         let mut edit = None;
         let mut delete = false;
-        ui.horizontal(|ui| {
+        let title = |t: &Value| {
+            egui::Label::new(RichText::new(t["displayName"].as_str().unwrap()).heading()).truncate()
+        };
+        let narrow = ui.available_width() < 420.;
+        if narrow {
+            ui.add(title(&self.list[self.idx]));
+        }
+        ui.horizontal_wrapped(|ui| {
             let t = &self.list[self.idx];
             let name = t["name"].as_str().unwrap();
             let fav = self.favorites[name] == true;
@@ -320,10 +366,9 @@ impl Picker {
                     edit = Some(true);
                 }
             }
-            ui.add(
-                egui::Label::new(RichText::new(t["displayName"].as_str().unwrap()).heading())
-                    .truncate(),
-            );
+            if !narrow {
+                ui.add(title(t));
+            }
         });
         if let Some(i) = next {
             self.select(i)
@@ -354,7 +399,7 @@ impl Picker {
         let before = self.wall;
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("wallpaper")
-                .width(200.)
+                .width(200_f32.min(ui.available_width() * 0.5))
                 .selected_text(match self.wall {
                     0 => "Theme wallpaper".into(),
                     1 => "Keep wallpaper".into(),
@@ -394,8 +439,8 @@ impl Picker {
         }
     }
 
-    fn app_choice(&mut self, ui: &mut egui::Ui, width: f32, height: f32) {
-        ui.horizontal(|ui| {
+    fn app_choice(&mut self, ui: &mut egui::Ui, width: f32, left: impl Fn(&egui::Ui) -> f32) {
+        ui.horizontal_wrapped(|ui| {
             let count = self.defs.iter().filter(|a| a.2).count();
             ui.strong(format!(
                 "{count} app{} selected",
@@ -414,7 +459,7 @@ impl Picker {
         });
         egui::ScrollArea::vertical()
             .id_salt("apps")
-            .max_height(height)
+            .max_height(left(ui))
             .show(ui, |ui| {
                 let cols = (width / 190.).floor().max(1.) as usize;
                 for row in self.defs.chunks_mut(cols) {
@@ -440,7 +485,7 @@ impl Picker {
             });
     }
 
-    pub(super) fn actions(&mut self, ui: &mut egui::Ui, enter: bool) {
+    pub(super) fn actions(&mut self, ui: &mut egui::Ui, enter: bool, narrow: bool) {
         ui.horizontal(|ui| {
             let busy = self.job.is_some();
             if busy {
@@ -486,8 +531,14 @@ impl Picker {
                         });
                 });
             }
-            ui.add(egui::Label::new(&self.status).truncate())
-                .on_hover_text(&self.status);
+            if !narrow {
+                self.show_status(ui);
+            }
         });
+    }
+
+    pub(super) fn show_status(&self, ui: &mut egui::Ui) {
+        ui.add(egui::Label::new(&self.status).truncate())
+            .on_hover_text(&self.status);
     }
 }
