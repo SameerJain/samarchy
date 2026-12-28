@@ -377,7 +377,12 @@ impl Picker {
                         .unwrap_or_else(|| self.list[self.idx]["name"].as_str().unwrap())
                         .to_owned();
                     self.list = themes(&self.root)?;
+                    let section = self.section;
                     self.jump(&name);
+                    if self.list[self.idx]["name"] != name {
+                        // It was deleted, so stay in the list it was in.
+                        self.section = section;
+                    }
                 } else if msg.starts_with("Undid") {
                     self.jump(&selected(&self.state).to_owned());
                     self.load_apps(&self.state["apps"].clone());
