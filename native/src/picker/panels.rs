@@ -5,6 +5,7 @@ pub(super) enum Panel {
     Health,
     History,
     Manage,
+    Browse,
     Restore,
     Undo,
     Change(usize, bool),
@@ -160,6 +161,7 @@ impl Picker {
                     Panel::Health => "App status",
                     Panel::History => "Recent themes",
                     Panel::Manage => "Theme manager",
+                    Panel::Browse => "Get themes",
                     Panel::Restore => "Restore originals?",
                     Panel::Undo => "Undo last change?",
                     Panel::Change(_, true) => "Remove theme?",
@@ -273,10 +275,11 @@ impl Picker {
                             ui.separator();
                         }
                         if count == 0 {
-                            ui.weak("No managed themes yet. Use Install theme to add a trusted GitHub repository.");
+                            ui.weak("No managed themes yet. Use Get themes to add a trusted GitHub repository.");
                         }
                     });
                 }
+                Panel::Browse => self.browse(ui, height),
                 Panel::Change(i, remove) => {
                     let t = &self.list[i];
                     let name = t["name"].as_str().unwrap().to_string();

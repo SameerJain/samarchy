@@ -259,7 +259,7 @@ resized to 2560px JPEG to keep the release zip sane. Their `btop.theme` and
 bundled (it is executable LazyVim spec — vanilla Neovim gets the
 palette-generated colorscheme and LazyVim keeps yours), and editor mappings
 with no working marketplace extension use the generated local palette theme.
-Themes imported through **Install theme** appear under **Community**.
+Themes imported through **Get themes** > **Install from a GitHub link** appear under **Community**.
 
 
 ## Layout

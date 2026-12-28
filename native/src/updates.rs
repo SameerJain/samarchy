@@ -9,10 +9,14 @@ use std::{
 };
 
 pub(crate) fn download(url: &str, out: &Path) -> Result<()> {
-    watch_download(url, out, |_| ())
+    watch_download(url, out, 512 * 1024 * 1024, |_| ())
 }
 
-fn watch_download(url: &str, out: &Path, progress: impl Fn(u64)) -> Result<()> {
+pub(crate) fn download_up_to(url: &str, out: &Path, bytes: u64) -> Result<()> {
+    watch_download(url, out, bytes, |_| ())
+}
+
+fn watch_download(url: &str, out: &Path, most: u64, progress: impl Fn(u64)) -> Result<()> {
     let mut curl = Command::new(PathBuf::from(env::var("SystemRoot")?).join("System32/curl.exe"))
         .creation_flags(0x08000000)
         .args([
@@ -29,7 +33,7 @@ fn watch_download(url: &str, out: &Path, progress: impl Fn(u64)) -> Result<()> {
             "--speed-time",
             "60",
             "--max-filesize",
-            "536870912",
+            &most.to_string(),
             "-o",
         ])
         .arg(out)
@@ -176,7 +180,7 @@ pub fn update(root: &Path, found: Option<Release>, report: impl Fn(String, f32))
     let zip = tmp.path().join("release.zip");
     let checksum = tmp.path().join("sha256");
     download(&format!("{url}.sha256"), &checksum)?;
-    watch_download(&url, &zip, |done| {
+    watch_download(&url, &zip, 512 * 1024 * 1024, |done| {
         let part = done as f32 / size.max(1) as f32;
         report(format!("{tag} found. Downloading…"), part.min(1.) * 0.8);
     })?;

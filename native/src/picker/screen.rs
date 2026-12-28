@@ -67,36 +67,13 @@ impl Picker {
                     self.open_panel(panel)
                 }
             }
-            let install = ui.button("Install theme");
-            let menu = egui::Popup::menu(&install)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-            menu.show(|ui| {
-                ui.label(
-                    "Use trusted themes only. They can run Lua and install editor extensions.",
-                );
-                let url = ui.add(
-                    egui::TextEdit::singleline(&mut self.url)
-                        .align(egui::Align2::LEFT_CENTER)
-                        .hint_text("https://github.com/owner/theme")
-                        .desired_width(300.),
-                );
-                if install.clicked() {
-                    url.request_focus();
-                }
-                let ready = self.job.is_none() && !self.url.trim().is_empty();
-                if ui
-                    .add_enabled(ready, egui::Button::new("Install"))
-                    .clicked()
-                {
-                    let root = self.root.clone();
-                    let url = self.url.clone();
-                    self.logs.clear();
-                    self.reload = true;
-                    self.status = "Downloading theme…".into();
-                    self.job = Some(thread::spawn(move || community::install(&root, &url)));
-                    ui.close()
-                }
-            });
+            if ui
+                .add_enabled(self.job.is_none(), egui::Button::new("Get themes"))
+                .clicked()
+            {
+                self.open_panel(Panel::Browse);
+                self.load_market(ui.ctx());
+            }
         });
     }
 
@@ -380,6 +357,19 @@ impl Picker {
                         edit = Some(true);
                     }
                     delete = ui.button("Delete").clicked();
+                    if ui
+                        .button("Share")
+                        .on_hover_text("Offer this theme to everyone who uses Samarchy")
+                        .clicked()
+                    {
+                        self.status = match market::share_url(t, &self.list) {
+                            Ok(url) => {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                                "Opened GitHub in your browser. Nothing is shared until you submit the form there".into()
+                            }
+                            Err(e) => e.to_string(),
+                        };
+                    }
                 } else if ui
                     .button("Customize")
                     .on_hover_text("Make your own version of this theme")

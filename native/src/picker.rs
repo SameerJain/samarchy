@@ -81,6 +81,7 @@ fn small(path: &Path, cache: &Path) -> Result<image::RgbImage> {
     let _ = write(saved, jpg);
     Ok(im)
 }
+mod browse;
 mod edit;
 mod panels;
 mod previews;
@@ -137,6 +138,8 @@ struct Picker {
     wall: usize,
     texture: Option<egui::TextureHandle>,
     thumbs: std::collections::HashMap<String, saves::Thumb>,
+    market: browse::Market,
+    find: String,
     preview_due: bool,
     pending: Option<mpsc::Receiver<Result<egui::ColorImage>>>,
     job: Option<thread::JoinHandle<Result<String>>>,
@@ -703,6 +706,8 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         wall: 0,
         texture: None,
         thumbs: Default::default(),
+        market: Default::default(),
+        find: String::new(),
         preview_due: false,
         pending: None,
         job: None,
@@ -717,6 +722,11 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         first: true,
     };
     app.select(idx);
+    if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("browse") {
+        let list = read(env::var("SAMARCHY_LIST")?)?;
+        app.market = browse::Market::Ready(Ok(crate::market::parse(&list, &app.list)?));
+        app.panel = Some(Panel::Browse);
+    }
     if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("mine") {
         app.section = "mine";
     }

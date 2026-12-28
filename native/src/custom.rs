@@ -40,6 +40,8 @@ pub struct Draft {
     pub walls: String,
     /// The title of the theme this one started from.
     base: String,
+    /// The GitHub name of the person who shared it, for a theme from Get themes.
+    author: String,
 }
 
 pub fn is_mine(t: &Value) -> bool {
@@ -56,6 +58,7 @@ impl Draft {
             theme,
             walls: name.clone(),
             base: t["base"].as_str().unwrap_or_default().to_owned(),
+            author: t["author"].as_str().unwrap_or_default().to_owned(),
             name,
         }
     }
@@ -65,14 +68,21 @@ impl Draft {
         draft.base = draft.title.clone();
         let base = draft.title.trim_start_matches("My ").to_owned();
         draft.name.clear();
-        draft.title = (1..)
-            .map(|i| match i {
-                1 => format!("My {base}"),
-                i => format!("My {base} {i}"),
-            })
-            .find(|title| !taken(all, title, ""))
-            .unwrap();
+        draft.author.clear();
+        draft.title = free_title(all, &format!("My {base}"));
         draft
+    }
+
+    /// A theme someone else shared. Its values are already checked.
+    pub fn shared(title: &str, by: &str, theme: &Value, walls: &str, all: &[Value]) -> Self {
+        Self {
+            name: String::new(),
+            title: free_title(all, title),
+            theme: theme.clone(),
+            walls: walls.to_owned(),
+            base: title.to_owned(),
+            author: by.to_owned(),
+        }
     }
 
     /// Takes some of the colors from another theme.
@@ -82,6 +92,16 @@ impl Draft {
         }
         palette::shades(&mut self.theme);
     }
+}
+
+fn free_title(all: &[Value], title: &str) -> String {
+    (1..)
+        .map(|i| match i {
+            1 => title.to_owned(),
+            i => format!("{title} {i}"),
+        })
+        .find(|title| !taken(all, title, ""))
+        .unwrap()
 }
 
 fn taken(all: &[Value], title: &str, except: &str) -> bool {
@@ -161,7 +181,8 @@ pub fn save(root: &Path, draft: &Draft) -> Result<String> {
     let dest = root.join("themes").join(&name);
     let mut toml = String::new();
     for (key, saved, _) in COLORS {
-        let color = draft.theme[key].as_str().context("Missing color")?;
+        let color = draft.theme[key].as_str().filter(|c| palette::is_color(c));
+        let color = color.context("A color is missing or damaged")?;
         toml += &format!("{saved} = \"{color}\"\n");
     }
     if palette::is_light(&draft.theme) {
@@ -170,6 +191,10 @@ pub fn save(root: &Path, draft: &Draft) -> Result<String> {
     meta["section"] = json!("mine");
     meta["displayName"] = json!(title);
     meta["base"] = json!(draft.base);
+    if draft.name.is_empty() && !draft.author.is_empty() {
+        meta["author"] = json!(draft.author);
+        meta["sharedAs"] = json!(draft.base);
+    }
     let now = chrono::Local::now();
     meta["saved"] = json!(now.timestamp());
     meta["edited"] = json!(now.format("%b %-d, %-I:%M %p").to_string());

@@ -16,6 +16,7 @@ mod daily;
 mod desktop;
 mod editors;
 mod history;
+mod market;
 mod notepad;
 mod picker;
 mod setup;
@@ -165,6 +166,10 @@ fn selected(p: &Value) -> &str {
 fn apply_lock() -> Result<fs::File> {
     fs::create_dir_all(data_dir())?;
     let lock = fs::File::create(data_dir().join("apply.lock"))?;
+    // Tests run side by side, so there they wait for each other.
+    #[cfg(test)]
+    lock.lock()?;
+    #[cfg(not(test))]
     lock.try_lock().context("Another theme change is running")?;
     Ok(lock)
 }

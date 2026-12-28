@@ -80,10 +80,21 @@ or tick **New random theme every day** and set the time next to it. **History** 
 
 Updates leave your themes alone. Deleted ones are moved to the `theme-backups` folder.
 
+## Get and share themes
+
+Click **Get themes** to see what other people shared. **Install** puts a copy in **My themes**.
+
+To share one of yours, pick it in **My themes** and click **Share**. Your browser opens a filled-in form on
+GitHub. Nothing is sent until you submit it, and you need a free GitHub account. Your GitHub name is shown with the
+theme once it is approved.
+
+Shared themes are only a name, 22 colors and the name of a built-in wallpaper, so there is nothing in them that could
+run. See [samarchy-themes](https://github.com/SameerJain/samarchy-themes) for how they are checked.
+
 ## Import from GitHub
 
-Open **Install theme**, paste a trusted GitHub repository or theme folder URL,
-then click **Install**. Find it under **Community**. Use **Manage** to update or remove it.
+Open **Get themes**, then **Install from a GitHub link**. Paste a trusted GitHub repository or theme folder URL
+and click **Install link**. Find it under **Community**. Use **Manage** to update or remove it.
 
 Themes can install editor extensions and run Lua code in Neovim. Check the source first.
 

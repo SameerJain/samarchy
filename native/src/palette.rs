@@ -75,6 +75,12 @@ pub fn shades(t: &mut Value) {
     t["backgroundDark"] = darker(t);
     t["muted"] = muted(t);
 }
+/// Whether this is a color exactly like #1a2b3c.
+pub fn is_color(s: &str) -> bool {
+    s.strip_prefix('#').is_some_and(|hex| {
+        hex.len() == 6 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
 pub fn is_light(t: &Value) -> bool {
     lum(t["background"].as_str().unwrap()) > lum(t["foreground"].as_str().unwrap())
 }

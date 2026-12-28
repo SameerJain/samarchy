@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.0
+
+- **Get themes** shows themes other people shared. Install one and it goes in **My themes**, where you can edit it like your own.
+- **Share** your own themes. It opens a filled-in form on GitHub, and nothing is sent until you submit it. Each theme is checked and then approved by hand before it shows up.
+- Shared themes hold only a name, 22 colors and the name of a built-in wallpaper. They can't hold files, scripts or links, and Samarchy checks each one again before showing it.
+- Installing a theme from a GitHub link moved from **Install theme** to the bottom of **Get themes**.
+
 ## 3.0.9
 
 - **My themes works like save files.** Each theme you make has a card with its wallpaper, colors, the theme it came from and when you last changed it, newest first. **New theme** starts a copy of any theme, ready to edit.

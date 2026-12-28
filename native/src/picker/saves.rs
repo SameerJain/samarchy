@@ -9,6 +9,15 @@ pub(super) enum Thumb {
 
 const CARD: Vec2 = Vec2::new(205., 66.);
 
+/// A theme's main colors, side by side.
+pub(super) fn strip(paint: &egui::Painter, t: &Value, at: egui::Pos2, each: Vec2) {
+    let keys = ["background", "foreground", "accent", "red", "green", "blue"];
+    for (n, key) in keys.iter().enumerate() {
+        let at = at + Vec2::new(n as f32 * each.x, 0.);
+        paint.rect_filled(egui::Rect::from_min_size(at, each), 0., color(t, key));
+    }
+}
+
 impl Picker {
     pub(super) fn saves_shown(&self) -> bool {
         self.section == "mine" && !self.stars && self.search.trim().is_empty()
@@ -70,17 +79,18 @@ impl Picker {
             let all = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
             paint.image(texture, image, all, Color32::WHITE);
         }
-        let keys = ["background", "foreground", "accent", "red", "green", "blue"];
-        for (n, key) in keys.iter().enumerate() {
-            let at = image.left_bottom() + Vec2::new(n as f32 * 12., 4.);
-            let swatch = egui::Rect::from_min_size(at, Vec2::new(12., 8.));
-            paint.rect_filled(swatch, 0., color(t, key));
-        }
+        strip(
+            &paint,
+            t,
+            image.left_bottom() + Vec2::new(0., 4.),
+            Vec2::new(12., 8.),
+        );
         let from = t["base"].as_str().unwrap_or_default();
-        let from = if from.is_empty() {
-            String::new()
-        } else {
-            format!("From {from}")
+        let author = t["author"].as_str().unwrap_or_default();
+        let from = match (author, from) {
+            ("", "") => String::new(),
+            ("", from) => format!("From {from}"),
+            (author, _) => format!("By {author}"),
         };
         let lines = [
             (title, 14., look.text_color()),
