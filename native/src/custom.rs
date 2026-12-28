@@ -38,6 +38,8 @@ pub struct Draft {
     pub theme: Value,
     /// The theme to copy the wallpapers from. The saved ones stay when this is the theme itself.
     pub walls: String,
+    /// The title of the theme this one started from.
+    base: String,
 }
 
 pub fn is_mine(t: &Value) -> bool {
@@ -53,12 +55,14 @@ impl Draft {
             title: t["displayName"].as_str().unwrap().to_owned(),
             theme,
             walls: name.clone(),
+            base: t["base"].as_str().unwrap_or_default().to_owned(),
             name,
         }
     }
 
     pub fn copy(t: &Value, all: &[Value]) -> Self {
         let mut draft = Self::edit(t);
+        draft.base = draft.title.clone();
         let base = draft.title.trim_start_matches("My ").to_owned();
         draft.name.clear();
         draft.title = (1..)
@@ -165,6 +169,10 @@ pub fn save(root: &Path, draft: &Draft) -> Result<String> {
     }
     meta["section"] = json!("mine");
     meta["displayName"] = json!(title);
+    meta["base"] = json!(draft.base);
+    let now = chrono::Local::now();
+    meta["saved"] = json!(now.timestamp());
+    meta["edited"] = json!(now.format("%b %-d, %-I:%M %p").to_string());
     if draft.walls != name {
         // Folder icons are drawn ahead of time, so borrow the ones that go with the wallpaper.
         let icons = walls["icons"].as_str().unwrap_or(&draft.walls);
@@ -253,6 +261,8 @@ mod tests {
         assert_eq!(saved["green"], nord["green"]);
         assert_eq!(saved["windows"]["personalizeAppsLight"], 1);
         assert_eq!(saved["icons"], "nord");
+        assert_eq!(saved["base"], "Nord");
+        assert!(saved["saved"].is_i64() && saved["edited"].is_string());
         let walls = root.join("themes/my-unit-test-71c/backgrounds");
         assert!(walls.join("nord.png").is_file());
 
@@ -277,6 +287,7 @@ mod tests {
         let saved = find(&themes(root)?, "my-unit-test-71c");
         assert_eq!(saved["displayName"], "Beach");
         assert_eq!(saved["accent"], "#123456");
+        assert_eq!(saved["base"], "Nord");
         assert_eq!(saved["icons"], "catppuccin-latte");
 
         // Themes that come with Samarchy stay as they are.

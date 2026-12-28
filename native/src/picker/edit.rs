@@ -129,6 +129,7 @@ impl Picker {
                 self.status = match saved {
                     Ok((name, list)) => {
                         self.list = list;
+                        self.thumbs.remove(&name);
                         self.close_edit(&name);
                         format!("Saved {title}. Click Apply theme to use it")
                     }

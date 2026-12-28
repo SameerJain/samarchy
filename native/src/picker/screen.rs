@@ -201,6 +201,15 @@ impl Picker {
             .map(|(i, _)| i)
             .collect();
         ids.sort_by_key(|i| section(&self.list[*i]));
+        let saves = self.saves_shown();
+        let mut start = None;
+        if saves {
+            // Newest first, like save files.
+            ids.sort_by_key(|i| std::cmp::Reverse(self.list[*i]["saved"].as_i64()));
+            if self.edit.is_none() {
+                start = self.new_save(ui);
+            }
+        }
         if !ids.contains(&self.idx) {
             next = ids.first().copied()
         }
@@ -208,7 +217,7 @@ impl Picker {
             ui.label(if self.stars && count == 0 {
                 "Star a theme to save it here."
             } else if self.section == "mine" && q.is_empty() {
-                "Pick a theme and click Customize to make your own."
+                "Nothing saved yet. Start from any theme, change what you like and save it here."
             } else {
                 "No matching themes"
             });
@@ -226,10 +235,20 @@ impl Picker {
         }
         egui::ScrollArea::vertical()
             .id_salt(("themes", self.section, self.stars))
-            .max_height(height - 117.)
+            .max_height(if saves { height - 155. } else { height - 117. })
             .show(ui, |ui| {
                 let mut last = None;
                 for i in ids {
+                    if saves {
+                        let card = self.save_card(ui, i);
+                        if card.clicked() {
+                            next = Some(i)
+                        }
+                        if next == Some(i) || initial && self.idx == i {
+                            card.scroll_to_me(None)
+                        }
+                        continue;
+                    }
                     let t = &self.list[i];
                     let group = section(t);
                     if !q.is_empty() && last != Some(group) {
@@ -262,8 +281,11 @@ impl Picker {
                     });
                 }
             });
-        if let Some(i) = next {
+        if let Some(i) = start.or(next) {
             self.select(i)
+        }
+        if start.is_some() {
+            self.start_edit(true);
         }
         enter
     }

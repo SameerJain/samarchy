@@ -2,6 +2,7 @@
 
 ## 3.0.9
 
+- **My themes works like save files.** Each theme you make has a card with its wallpaper, colors, the theme it came from and when you last changed it, newest first. **New theme** starts a copy of any theme, ready to edit.
 - **The window works at any size** down to 500 by 400, so it fits in a tile, half a screen or a small laptop. Buttons no longer cover each other, nothing is cut off at the bottom, and previews no longer leave big gaps in tall or wide windows.
 - The list opens with your current theme in view.
 

@@ -73,9 +73,9 @@ or tick **New random theme every day** and set the time next to it. **History** 
 
 ## Make your own theme
 
-1. Pick a theme to start from and click **Customize**.
+1. Pick a theme to start from and click **Customize**, or open **My themes** and click **New theme**.
 2. Change any color, or click another theme in the list and take its main colors, terminal colors or wallpaper. The previews update as you go.
-3. Name it and click **Save theme**. It goes in the **My themes** list, where you can edit, duplicate or delete it.
+3. Name it and click **Save theme**. It goes in **My themes**, a list of your saves with the newest first, where you can edit, duplicate or delete it.
 4. Click **Apply theme** to use it. After editing the theme you are using, apply it again.
 
 Updates leave your themes alone. Deleted ones are moved to the `theme-backups` folder.

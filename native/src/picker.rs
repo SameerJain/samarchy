@@ -84,6 +84,7 @@ fn small(path: &Path, cache: &Path) -> Result<image::RgbImage> {
 mod edit;
 mod panels;
 mod previews;
+mod saves;
 mod screen;
 use panels::Panel;
 fn visible(t: &Value, q: &str, section: &str, stars: bool, favs: &Value) -> bool {
@@ -135,6 +136,7 @@ struct Picker {
     walls: Vec<PathBuf>,
     wall: usize,
     texture: Option<egui::TextureHandle>,
+    thumbs: std::collections::HashMap<String, saves::Thumb>,
     preview_due: bool,
     pending: Option<mpsc::Receiver<Result<egui::ColorImage>>>,
     job: Option<thread::JoinHandle<Result<String>>>,
@@ -695,6 +697,7 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         walls: vec![],
         wall: 0,
         texture: None,
+        thumbs: Default::default(),
         preview_due: false,
         pending: None,
         job: None,
@@ -709,6 +712,9 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         first: true,
     };
     app.select(idx);
+    if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("mine") {
+        app.section = "mine";
+    }
     if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("edit") {
         app.start_edit(true);
     }

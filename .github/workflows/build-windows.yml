@@ -203,6 +203,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'Build failed' }
           Copy-Item native/target/release/samarchy.exe $exe -Force
           Set-Content "$root\VERSION" 'v3.0.0' -NoNewline
+          # GitHub can name the previous release as the latest for a while after publishing.
+          for ($i = 0; $i -lt 30; $i++) {
+            $latest = (curl.exe -fsSL https://api.github.com/repos/${{ github.repository }}/releases/latest | ConvertFrom-Json).tag_name
+            if ($latest -eq '${{ github.ref_name }}') { break }
+            Start-Sleep 20
+          }
+          if ($latest -ne '${{ github.ref_name }}') { throw "GitHub still names $latest as the latest release" }
           Start-Process $exe -ArgumentList '--startup'
           Start-Sleep 2
           $before = @((Get-Process Samarchy).Id)
