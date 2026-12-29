@@ -4,5 +4,9 @@
   "foregroundBright": "#e2e8ff",
   "extra": {
     "orange": "#ff9e64"
+  },
+  "zed": {
+    "theme": "Tokyo Night",
+    "extension": "tokyo-night"
   }
 }

@@ -1,4 +1,4 @@
-use crate::{Context, backup, original, read, render, write};
+use crate::{Context, backup, original, palette::blend, read, render, write};
 use anyhow::{Context as _, Result, ensure};
 use regex::Regex;
 use serde_json::{Value, json};
@@ -181,7 +181,30 @@ fn zed(c: &Context) -> Result<()> {
     if !root.is_dir() {
         return Ok(());
     }
-    setting(c, &root.join("settings.json"), "theme", "\"Samarchy\"")?;
+    // Zed's own version of the theme, when Zed has it. Otherwise the same colors from us.
+    let theirs = |t: &Value| -> Option<String> {
+        let ext = &t["zed"]["extension"];
+        let there = match ext.as_str() {
+            Some(id) => c.local.join("Zed/extensions/installed").join(id).is_dir(),
+            None => ext.is_null(),
+        };
+        let name = t["zed"]["theme"].as_str().filter(|_| there || c.restore)?;
+        serde_json::to_string(name).ok()
+    };
+    let path = root.join("settings.json");
+    let mut ours = "\"Samarchy\"".to_owned();
+    if !c.restore {
+        ours = theirs(&c.t).unwrap_or(ours);
+    } else if path.is_file() {
+        // Any of our themes can be the one in use.
+        let current = edit_setting(&read(&path)?, "theme", None)?.0;
+        ours = crate::palette::themes(&c.root)?
+            .iter()
+            .filter_map(theirs)
+            .find(|name| current.as_ref() == Some(name))
+            .unwrap_or(ours);
+    }
+    setting(c, &path, "theme", &ours)?;
     theme_file(c, &root.join("themes/samarchy.json"), "zed.theme.tpl")
 }
 
@@ -231,14 +254,17 @@ fn editor(c: &Context, key: &str) -> Result<()> {
         let Some(label) = vs["colorTheme"].as_str().filter(|s| !s.is_empty()) else {
             return Ok(());
         };
-        if let Some(id) = vs["extension"]
-            .as_str()
-            .filter(|s| !s.is_empty() && !c.test)
-        {
-            ensure!(
-                install(c, cli, &dir, id)?,
-                "{cli}: install {id} to use {label}"
-            );
+        let id = vs["extension"].as_str().filter(|s| !s.is_empty());
+        let mut label = label;
+        if let Some(id) = id.filter(|_| !c.test) {
+            // Offline, or a store without this extension: our own version has the same colors.
+            if !install(c, cli, &dir, id).unwrap_or(false) {
+                ensure!(
+                    install(c, cli, &dir, LOCAL)?,
+                    "{cli}: could not add {label}"
+                );
+                label = local_label(&c.t)?;
+            }
         }
         Some(serde_json::to_string(label)?)
     };
@@ -353,7 +379,14 @@ fn install(c: &Context, cli: &str, dir: &Path, id: &str) -> Result<bool> {
             return Ok(true);
         }
     }
-    Ok(cmd.is_none() && !c.preinstall)
+    Ok(false)
+}
+
+/// The name of our own editor theme for a palette.
+fn local_label(t: &Value) -> Result<&str> {
+    t["windowsTerminal"]["schemeName"]
+        .as_str()
+        .context("Missing theme label")
 }
 
 fn copy_extension(src: &Path, dst: &Path) -> Result<()> {
@@ -403,25 +436,131 @@ fn register(dir: &Path, dest: &Path, id: &str, version: &str) -> Result<()> {
 
 fn generate(dest: &Path, version: &str, themes: &[Value]) -> Result<()> {
     let mut entries = vec![];
-    for t in themes.iter().filter(|t| t["vscode"]["extension"] == LOCAL) {
+    for t in themes {
         let name = t["name"].as_str().context("Missing theme name")?;
         let file = format!("themes/{name}.json");
         let muted = &t["muted"];
-        let colors = json!({
-            "editor.background":t["background"],"editor.foreground":t["foreground"],
-            "editorCursor.foreground":t["cursor"],"editor.selectionBackground":t["selectionBackground"],
-            "editorLineNumber.foreground":muted,"sideBar.background":t["backgroundDark"],
-            "activityBar.background":t["backgroundDark"],"focusBorder":t["accent"],
-            "tab.activeBorderTop":t["accent"],"statusBar.background":t["background"],
-            "statusBar.foreground":t["foreground"],"terminal.background":t["background"],"terminal.foreground":t["foreground"]
-        });
+        let mut colors = json!({});
+        let back = t["background"].as_str().context("Missing background")?;
+        let text = t["foreground"].as_str().context("Missing foreground")?;
+        // Shades between the background and the text, for panels and lines.
+        let raised = json!(blend(back, text, 0.06));
+        let hover = json!(blend(back, text, 0.1));
+        let line = json!(blend(back, text, 0.16));
+        for (color, keys) in [
+            (
+                &t["background"],
+                "editor.background editorGutter.background tab.activeBackground breadcrumb.background \
+                 panel.background terminal.background statusBar.background input.background \
+                 button.foreground badge.foreground activityBarBadge.foreground",
+            ),
+            (
+                &t["backgroundDark"],
+                "sideBar.background activityBar.background titleBar.activeBackground \
+                 titleBar.inactiveBackground editorGroupHeader.tabsBackground tab.inactiveBackground \
+                 sideBarSectionHeader.background",
+            ),
+            (
+                &t["foreground"],
+                "foreground editor.foreground sideBar.foreground activityBar.foreground \
+                 titleBar.activeForeground tab.activeForeground statusBar.foreground \
+                 terminal.foreground input.foreground menu.foreground quickInput.foreground \
+                 editorWidget.foreground editorLineNumber.activeForeground list.hoverForeground \
+                 list.activeSelectionForeground list.inactiveSelectionForeground",
+            ),
+            (
+                muted,
+                "editorLineNumber.foreground descriptionForeground activityBar.inactiveForeground \
+                 titleBar.inactiveForeground tab.inactiveForeground input.placeholderForeground \
+                 gitDecoration.ignoredResourceForeground",
+            ),
+            (
+                &t["accent"],
+                "focusBorder tab.activeBorderTop activityBar.activeBorder panelTitle.activeBorder \
+                 button.background badge.background activityBarBadge.background \
+                 progressBar.background textLink.foreground textLink.activeForeground \
+                 list.highlightForeground",
+            ),
+            (
+                &raised,
+                "editor.lineHighlightBackground editorWidget.background editorHoverWidget.background \
+                 editorSuggestWidget.background quickInput.background menu.background \
+                 dropdown.background notifications.background",
+            ),
+            (
+                &hover,
+                "list.hoverBackground list.inactiveSelectionBackground menu.selectionBackground",
+            ),
+            (
+                &line,
+                "list.activeSelectionBackground editorSuggestWidget.selectedBackground \
+                 quickInputList.focusBackground editorIndentGuide.background1 panel.border \
+                 sideBar.border input.border dropdown.border editorWidget.border editorGroup.border",
+            ),
+            (
+                &t["cursor"],
+                "editorCursor.foreground terminalCursor.foreground",
+            ),
+            (
+                &t["selectionBackground"],
+                "editor.selectionBackground terminal.selectionBackground",
+            ),
+            (
+                &t["red"],
+                "errorForeground editorError.foreground gitDecoration.deletedResourceForeground",
+            ),
+            (
+                &t["yellow"],
+                "editorWarning.foreground gitDecoration.modifiedResourceForeground \
+                 editorBracketHighlight.foreground1",
+            ),
+            (
+                &t["green"],
+                "gitDecoration.untrackedResourceForeground gitDecoration.addedResourceForeground",
+            ),
+            (
+                &t["blue"],
+                "editorInfo.foreground editorBracketHighlight.foreground3",
+            ),
+            (&t["magenta"], "editorBracketHighlight.foreground2"),
+        ] {
+            for key in keys.split_whitespace() {
+                colors[key] = color.clone();
+            }
+        }
+        for name in crate::palette::ANSI {
+            let key = format!("terminal.ansi{}{}", name[..1].to_uppercase(), &name[1..]);
+            colors[key] = t[name].clone();
+        }
         let tokens = [
-            ("comment", muted),
-            ("keyword", &t["magenta"]),
-            ("string", &t["green"]),
-            ("constant.numeric", &t["yellow"]),
-            ("entity.name.function", &t["blue"]),
-            ("entity.name.type", &t["cyan"]),
+            ("comment, punctuation.definition.comment", muted),
+            ("keyword, storage, keyword.operator.new", &t["magenta"]),
+            ("string, markup.inserted", &t["green"]),
+            (
+                "constant.numeric, constant.language, constant.character",
+                &t["yellow"],
+            ),
+            (
+                "entity.name.function, support.function, markup.heading",
+                &t["blue"],
+            ),
+            (
+                "entity.name.type, entity.name.class, support.type, support.class, string.regexp",
+                &t["cyan"],
+            ),
+            (
+                "entity.name.tag, variable.language, markup.deleted, invalid",
+                &t["red"],
+            ),
+            (
+                "entity.other.attribute-name, variable.parameter, markup.changed",
+                &t["yellow"],
+            ),
+            (
+                "support.type.property-name, meta.object-literal.key, markup.underline.link",
+                &t["blue"],
+            ),
+            ("variable, keyword.operator, punctuation", &t["foreground"]),
         ]
         .map(|(scope, color)| json!({"scope":scope,"settings":{"foreground":color}}));
         write(
@@ -433,9 +572,7 @@ fn generate(dest: &Path, version: &str, themes: &[Value]) -> Result<()> {
         } else {
             "vs-dark"
         };
-        entries.push(
-            json!({"label":t["vscode"]["colorTheme"],"uiTheme":mode,"path":format!("./{file}")}),
-        );
+        entries.push(json!({"label":local_label(t)?,"uiTheme":mode,"path":format!("./{file}")}));
     }
     ensure!(!entries.is_empty(), "No local editor palettes");
     let package = json!({"name":"palette-themes","publisher":"samarchy-local","version":version,
@@ -586,7 +723,8 @@ fn nvim(c: &Context) -> Result<()> {
             "Invalid theme name"
         );
         let spec = themes.join(name).join("neovim.lua");
-        if plugins.is_dir() && spec.is_file() {
+        // A plugin file is code, so one from a GitHub link never runs.
+        if plugins.is_dir() && spec.is_file() && c.t["managed"] != true {
             plugin = Some(format!(
                 "-- created by Samarchy for Windows\n{}",
                 read(spec)?
@@ -870,6 +1008,27 @@ mod tests {
     }
 
     #[test]
+    fn zed_uses_its_own_theme_when_it_has_it() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut c = sandbox(tmp.path())?;
+        let path = c.roaming.join("Zed/settings.json");
+        let raw = r#"{"theme": "Mine"}"#;
+        write(&path, raw)?;
+        run(&c, "zed")?;
+        assert!(read(&path)?.contains("\"Samarchy\""), "not installed yet");
+        fs::create_dir_all(c.local.join("Zed/extensions/installed/nord"))?;
+        run(&c, "zed")?;
+        assert!(read(&path)?.contains("\"Nord Dark\""));
+        c.t = crate::palette::load(&c.root.join("themes/ayu-dark"))?;
+        run(&c, "zed")?;
+        assert!(read(&path)?.contains("\"Ayu Dark\""), "built into Zed");
+        c.restore = true;
+        run(&c, "zed")?;
+        assert_eq!(read(&path)?, raw);
+        Ok(())
+    }
+
+    #[test]
     fn terminal_preinstall_apply_and_restore() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut c = sandbox(tmp.path())?;
@@ -911,10 +1070,19 @@ mod tests {
         let themes = crate::palette::themes(&c.root)?;
         generate(&dest, "1.0.0", &themes)?;
         let pkg: Value = serde_json::from_str(&read(dest.join("package.json"))?)?;
+        // Every theme, so there is something to use when an extension can't be installed.
+        assert_eq!(
+            pkg["contributes"]["themes"].as_array().unwrap().len(),
+            themes.len()
+        );
         for item in pkg["contributes"]["themes"].as_array().unwrap() {
             let file = dest.join(item["path"].as_str().unwrap());
             let palette: Value = serde_json::from_str(&read(file)?)?;
-            assert_eq!(palette["tokenColors"].as_array().unwrap().len(), 6);
+            assert_eq!(palette["tokenColors"].as_array().unwrap().len(), 10);
+            let colors = palette["colors"].as_object().unwrap();
+            assert_eq!(colors.keys().filter(|k| k.contains(".ansi")).count(), 16);
+            let good = |v: &Value| crate::palette::is_color(v.as_str().unwrap_or_default());
+            assert!(colors.values().all(good), "{item}");
         }
         for _ in 0..2 {
             register(dir, &dest, LOCAL, "1.0.0")?;
@@ -933,7 +1101,7 @@ mod tests {
         let spec = home.join("lua/plugins/samarchy-theme.lua");
         let load = home.join("plugin/samarchy.vim");
         fs::create_dir_all(home.join("lua/plugins"))?;
-        for name in ["nord", "dracula", "nord"] {
+        for name in ["nord", "akane", "nord"] {
             c.t = crate::palette::load(&c.root.join("themes").join(name))?;
             run(&c, "nvim")?;
             assert_eq!(
@@ -942,6 +1110,9 @@ mod tests {
             );
         }
         assert!(!home.join("colors/samarchy.vim").exists());
+        c.t["managed"] = json!(true);
+        run(&c, "nvim")?;
+        assert!(!spec.exists(), "a theme from a link ran its plugin");
         Ok(())
     }
 

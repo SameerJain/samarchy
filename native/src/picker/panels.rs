@@ -275,7 +275,7 @@ impl Picker {
                             ui.separator();
                         }
                         if count == 0 {
-                            ui.weak("No managed themes yet. Use Get themes to add a trusted GitHub repository.");
+                            ui.weak("No managed themes yet. Use Get themes to add one from GitHub.");
                         }
                     });
                 }
@@ -288,7 +288,7 @@ impl Picker {
                     ui.label(t["source"].as_str().unwrap_or_default());
                     ui.label("The current folder will be saved in theme-backups. Active themes and themes needed for undo are protected.");
                     if !remove {
-                        ui.label("Only continue if you trust this source. Themes can run Lua and install editor extensions.");
+                        ui.label("Only the colors and wallpapers are used. Nothing in the theme can run on your PC.");
                     }
                     if ui.button(if remove { "Remove theme" } else { "Download and replace" }).clicked() {
                         let root = self.root.clone();

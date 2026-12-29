@@ -6,5 +6,9 @@
     "gutter": "#414868",
     "orange": "#eb927b"
   },
-  "source": "Omarchy (omacom/omarchy/themes/tokyo-night/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/tokyo-night/colors.toml)",
+  "zed": {
+    "theme": "Tokyo Night",
+    "extension": "tokyo-night"
+  }
 }

@@ -1,5 +1,9 @@
 {
   "section": "community",
   "source": "https://github.com/omacom-io/omarchy-synthwave84-theme",
-  "displayName": "Synthwave '84"
+  "displayName": "Synthwave '84",
+  "zed": {
+    "theme": "Synthwave84",
+    "extension": "synthwave84"
+  }
 }

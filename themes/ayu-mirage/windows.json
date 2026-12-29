@@ -1,4 +1,7 @@
 {
   "section": "community",
-  "source": "https://github.com/fdidron/omarchy-ayu-mirage-theme"
+  "source": "https://github.com/fdidron/omarchy-ayu-mirage-theme",
+  "zed": {
+    "theme": "Ayu Mirage"
+  }
 }

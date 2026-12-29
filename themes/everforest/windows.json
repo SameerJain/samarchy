@@ -7,5 +7,9 @@
   "source": "Omarchy (omacom/omarchy/themes/everforest/colors.toml)",
   "vscode": {
     "extension": "sainnhe.everforest"
+  },
+  "zed": {
+    "theme": "Everforest Dark Medium (regular)",
+    "extension": "everforest"
   }
 }

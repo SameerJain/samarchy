@@ -6,5 +6,9 @@
   "extra": {
     "orange": "#ffb86c",
     "border": "#6272a4"
+  },
+  "zed": {
+    "theme": "Dracula",
+    "extension": "dracula"
   }
 }

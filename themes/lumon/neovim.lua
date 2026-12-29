@@ -1,6 +1,6 @@
 return {
   {
-    "omacom-io/lumon.nvim",
+    "omacom/lumon.nvim",
     priority = 1000,
   },
   {

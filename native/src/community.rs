@@ -103,14 +103,8 @@ fn stage(dir: &Path, src: &Source) -> Result<PathBuf> {
     fs::create_dir_all(&dest)?;
     ensure!(file.metadata()?.len() <= 1024 * 1024, "Palette too large");
     fs::copy(&file, dest.join("colors.toml"))?;
-    for item in [
-        "light.mode",
-        "preview.png",
-        "vscode.json",
-        "chromium.theme",
-        "btop.theme",
-        "neovim.lua",
-    ] {
+    // neovim.lua is code and vscode.json picks an extension to install, so both stay behind.
+    for item in ["light.mode", "preview.png", "chromium.theme", "btop.theme"] {
         if from.join(item).is_file() {
             if !matches!(item, "light.mode" | "preview.png") {
                 ensure!(
@@ -280,6 +274,11 @@ mod tests {
             r#"{"managed":false,"section":"samarchy","name":"fake"}"#,
         )?;
         write(folder.join("backgrounds/test.exe"), "bad")?;
+        write(folder.join("neovim.lua"), "os.execute('bad')")?;
+        write(
+            folder.join("vscode.json"),
+            r#"{"name":"X","extension":"bad.bad"}"#,
+        )?;
         write(folder.join("backgrounds/wall.jpg"), "image")?;
         write(
             folder.join("colors.toml"),
@@ -289,7 +288,15 @@ mod tests {
         let staged = stage(root, &src)?;
         assert!(staged.join("backgrounds/wall.jpg").exists());
         assert!(!staged.join("backgrounds/test.exe").exists());
+        assert!(!staged.join("neovim.lua").exists());
+        assert!(!staged.join("vscode.json").exists());
+        // Themes installed by an older version still have them.
+        write(
+            staged.join("vscode.json"),
+            r#"{"name":"X","extension":"bad.bad"}"#,
+        )?;
         let t = palette::load(&staged)?;
+        assert_eq!(t["vscode"]["extension"], "samarchy-local.palette-themes");
         assert_eq!(t["section"], "community");
         assert_eq!(t["name"], "moon");
         fs::create_dir(root.join("themes"))?;

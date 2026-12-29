@@ -4,5 +4,9 @@
     "gutter": "#54546D",
     "orange": "#c17158"
   },
-  "source": "Omarchy (omacom/omarchy/themes/kanagawa/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/kanagawa/colors.toml)",
+  "zed": {
+    "theme": "Kanagawa Wave",
+    "extension": "kanagawa-themes"
+  }
 }

@@ -40,8 +40,9 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **VS Code** — `workbench.colorTheme` set to the choice from the theme's own editor theme
   (name + extension from the theme's `vscode.json`). Extensions auto-install on
   apply. Only the theme line changes, so comments and your own
-  `colorCustomizations` stay as they are. Themes without a `vscode.json`
-  get a generated local palette extension (`samarchy-local.palette-themes`),
+  `colorCustomizations` stay as they are. A theme is matched by name first, then
+  checked for similar colors. If the extension can't be installed, or the theme has no `vscode.json`,
+  it uses a generated local palette extension (`samarchy-local.palette-themes`),
   built offline from the palette by the native editor integration.
 - **Cursor, VSCodium, VS Code Insiders and Windsurf** — same theme-name treatment
   as VS Code (they share the settings format), including the generated palette extension and the copy-from-VS-Code fallback
@@ -56,7 +57,8 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   it again with your tabs. Needs version 8 or newer.
 - **Sublime Text** — a `Samarchy.sublime-color-scheme` in `Packages/User`,
   selected in your preferences. Changes show at once.
-- **Zed** — a `Samarchy` theme file, selected in `settings.json`. Changes show at once.
+- **Zed** — a `Samarchy` theme file, selected in `settings.json`. Changes show at once. If Zed has its own
+  version of the theme (built in, or an extension you installed), that one is used.
 - **OBS Studio** — a `Samarchy` theme built on OBS's own Yami. OBS reads it at
   startup, and has to be closed for the first switch and for restoring.
 - **Flow Launcher** — a `Samarchy` theme file in the palette's own colors, based on
@@ -255,11 +257,12 @@ Only themes whose repo has an open license are added now. Where a repo used the 
 or an `alacritty.toml`, the palette was converted to canonical
 `color0`–`color15` form; each theme ships its author's first wallpaper
 resized to 2560px JPEG to keep the release zip sane. Their `btop.theme` and
-`chromium.theme` are kept where provided; `neovim.lua` is deliberately not
-bundled (it is executable LazyVim spec — vanilla Neovim gets the
-palette-generated colorscheme and LazyVim keeps yours), and editor mappings
+`chromium.theme` are kept where provided. Their own `neovim.lua` is not
+bundled because it is code. Where a well-known plugin has the same theme, Samarchy
+ships its own short `neovim.lua` for it, and the rest get the generated colors. Editor mappings
 with no working marketplace extension use the generated local palette theme.
 Themes imported through **Get themes** > **Install from a GitHub link** appear under **Community**.
+Only their colors and wallpapers are used. `neovim.lua` and `vscode.json` are ignored.
 
 
 ## Layout

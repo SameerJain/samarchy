@@ -93,10 +93,10 @@ run. See [samarchy-themes](https://github.com/SameerJain/samarchy-themes) for ho
 
 ## Import from GitHub
 
-Open **Get themes**, then **Install from a GitHub link**. Paste a trusted GitHub repository or theme folder URL
+Open **Get themes**, then **Install from a GitHub link**. Paste a GitHub repository or theme folder URL
 and click **Install link**. Find it under **Community**. Use **Manage** to update or remove it.
 
-Themes can install editor extensions and run Lua code in Neovim. Check the source first.
+Samarchy takes only the colors and wallpapers from a link. Any code or extension in it is ignored.
 
 ## What gets themed
 

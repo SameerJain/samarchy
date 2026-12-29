@@ -6,5 +6,9 @@
     "orange": "#c63d3d",
     "purple": "#D35F5F"
   },
-  "source": "Omarchy (omacom/omarchy/themes/matte-black/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/matte-black/colors.toml)",
+  "zed": {
+    "theme": "Matte Black",
+    "extension": "matte-black"
+  }
 }

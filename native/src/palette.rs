@@ -1,5 +1,5 @@
 use super::*;
-const ANSI: [&str; 16] = [
+pub const ANSI: [&str; 16] = [
     "black",
     "red",
     "green",
@@ -192,9 +192,12 @@ pub fn load(dir: &Path) -> Result<Value> {
     ));
     t["displayName"] = json!(title);
     t["section"] = json!("samarchy");
-    let vs = prefs(dir.join("vscode.json"))?;
-    t["vscode"] = json!({"extension":vs["extension"],"colorTheme":vs["name"]});
     let custom = prefs(dir.join("windows.json"))?;
+    // A theme from a GitHub link can't choose an extension to install.
+    if custom["managed"] != true {
+        let vs = prefs(dir.join("vscode.json"))?;
+        t["vscode"] = json!({"extension":vs["extension"],"colorTheme":vs["name"]});
+    }
     for (k, v) in custom.as_object().unwrap() {
         if let (Some(orig), Some(over)) = (t[k].as_object_mut(), v.as_object()) {
             orig.extend(over.clone())

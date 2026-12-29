@@ -1,4 +1,8 @@
 {
   "section": "community",
-  "source": "https://github.com/Gazler/omarchy-solarized-theme"
+  "source": "https://github.com/Gazler/omarchy-solarized-theme",
+  "zed": {
+    "theme": "Solarized Dark",
+    "extension": "solarized"
+  }
 }

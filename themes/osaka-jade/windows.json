@@ -1,3 +1,7 @@
 {
-  "source": "https://github.com/Justikun/omarchy-osaka-jade-theme"
+  "source": "https://github.com/Justikun/omarchy-osaka-jade-theme",
+  "zed": {
+    "theme": "Osaka Jade Dark",
+    "extension": "osaka-jade-theme"
+  }
 }

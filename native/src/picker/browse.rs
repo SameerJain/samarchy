@@ -107,7 +107,9 @@ impl Picker {
         }
         ui.separator();
         ui.collapsing("Install from a GitHub link", |ui| {
-            ui.label("Only use links you trust. Themes from a link can run Lua and install editor extensions.");
+            ui.label(
+                "Only the colors and wallpapers are used. Nothing in the link can run on your PC.",
+            );
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.url)

@@ -4,5 +4,9 @@
     "border": "#343d41",
     "orange": null
   },
-  "source": "Omarchy (omacom/omarchy/themes/solitude/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/solitude/colors.toml)",
+  "zed": {
+    "theme": "Solitude",
+    "extension": "solitude-theme"
+  }
 }

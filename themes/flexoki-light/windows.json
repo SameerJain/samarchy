@@ -7,5 +7,9 @@
     "purple": "#CE5D97",
     "teal": "#3AA99F"
   },
-  "source": "Omarchy (omacom/omarchy/themes/flexoki-light/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/flexoki-light/colors.toml)",
+  "zed": {
+    "theme": "Flexoki Light",
+    "extension": "flexoki-themes"
+  }
 }

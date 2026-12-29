@@ -4,5 +4,9 @@
   "foregroundBright": "#c5c9c7",
   "extra": {
     "orange": "#dca561"
+  },
+  "zed": {
+    "theme": "Kanso Zen",
+    "extension": "kanso"
   }
 }

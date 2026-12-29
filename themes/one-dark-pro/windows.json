@@ -6,5 +6,9 @@
   "extra": {
     "orange": "#d19a66",
     "border": "#5c6370"
+  },
+  "zed": {
+    "theme": "One Dark Pro",
+    "extension": "one-dark-pro"
   }
 }

@@ -1,13 +1,12 @@
 return {
 	{
-		"catppuccin/nvim",
-		name = "catppuccin",
+		"LunarVim/synthwave84.nvim",
 		priority = 1000,
 	},
 	{
 		"LazyVim/LazyVim",
 		opts = {
-			colorscheme = "catppuccin",
+			colorscheme = "synthwave84",
 		},
 	},
 }

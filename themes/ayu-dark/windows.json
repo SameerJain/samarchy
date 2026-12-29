@@ -1,4 +1,7 @@
 {
   "section": "community",
-  "source": "https://github.com/fdidron/omarchy-ayu-dark-theme"
+  "source": "https://github.com/fdidron/omarchy-ayu-dark-theme",
+  "zed": {
+    "theme": "Ayu Dark"
+  }
 }

@@ -6,5 +6,9 @@
     "orange": "#cf8057"
   },
   "displayName": "Rosé Pine",
-  "source": "Omarchy (omacom/omarchy/themes/rose-pine/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/rose-pine/colors.toml)",
+  "zed": {
+    "theme": "Rosé Pine Dawn",
+    "extension": "rose-pine-theme"
+  }
 }

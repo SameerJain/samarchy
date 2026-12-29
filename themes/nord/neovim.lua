@@ -1,9 +1,12 @@
 return {
-	{ "EdenEast/nightfox.nvim" },
+	{
+		"gbprod/nord.nvim",
+		priority = 1000,
+	},
 	{
 		"LazyVim/LazyVim",
 		opts = {
-			colorscheme = "nordfox",
+			colorscheme = "nord",
 		},
 	},
 }

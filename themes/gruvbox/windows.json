@@ -4,5 +4,8 @@
     "gutter": "#665c54",
     "orange": "#e1875c"
   },
-  "source": "Omarchy (omacom/omarchy/themes/gruvbox/colors.toml)"
+  "source": "Omarchy (omacom/omarchy/themes/gruvbox/colors.toml)",
+  "zed": {
+    "theme": "Gruvbox Dark"
+  }
 }

@@ -1,4 +1,8 @@
 {
   "section": "community",
-  "source": "https://github.com/dfrico/omarchy-solarized-light-theme"
+  "source": "https://github.com/dfrico/omarchy-solarized-light-theme",
+  "zed": {
+    "theme": "Solarized Light",
+    "extension": "solarized"
+  }
 }

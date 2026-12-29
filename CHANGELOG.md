@@ -5,7 +5,13 @@
 - **Get themes** shows themes other people shared. Install one and it goes in **My themes**, where you can edit it like your own.
 - **Share** your own themes. It opens a filled-in form on GitHub, and nothing is sent until you submit it. Each theme is checked and then approved by hand before it shows up.
 - Shared themes hold only a name, 22 colors and the name of a built-in wallpaper. They can't hold files, scripts or links, and Samarchy checks each one again before showing it.
-- Installing a theme from a GitHub link moved from **Install theme** to the bottom of **Get themes**.
+- Installing a theme from a GitHub link moved from **Install theme** to the bottom of **Get themes**. Only its colors and wallpapers are used now. Before, it could also run code in Neovim and install VS Code extensions. This covers themes you already installed too.
+- More themes use the real theme made for your editor, matched by name. In VS Code that adds Dracula, One Dark Pro, Solarized, Ayu, Aura, SynthWave '84, Forest Night, Flexoki's own theme and more. LazyVim gets the matching plugin for 15 more themes, and Nord now uses a real Nord plugin.
+- Void, Purplewave, Temerald and Aetheria used VS Code themes that looked nothing like them. They use their own colors now.
+- Zed uses its own version of a theme when it has one, such as Ayu, Gruvbox, Nord or Tokyo Night.
+- Samarchy's own VS Code themes now color the terminal, side bar, menus, tabs and Git changes, and more kinds of code.
+- If an editor can't install a theme's extension, it gets Samarchy's version of the same colors. Before, it showed an error.
+- Ristretto works in LazyVim again. The plugin it used was removed from GitHub.
 
 ## 3.0.9
 

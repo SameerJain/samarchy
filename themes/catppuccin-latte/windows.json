@@ -7,5 +7,9 @@
   "source": "Omarchy (omacom/omarchy/themes/catppuccin-latte/colors.toml)",
   "vscode": {
     "extension": "Catppuccin.catppuccin-vsc"
+  },
+  "zed": {
+    "theme": "Catppuccin Latte",
+    "extension": "catppuccin"
   }
 }

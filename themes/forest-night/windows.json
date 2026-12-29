@@ -6,5 +6,9 @@
   "extra": {
     "orange": "#e67e22",
     "border": "#4a5568"
+  },
+  "zed": {
+    "theme": "Forest Night Ethereal",
+    "extension": "forest-night-ethereal-theme"
   }
 }
