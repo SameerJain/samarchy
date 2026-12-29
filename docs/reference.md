@@ -50,7 +50,7 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **Windows** — dark/light mode, accent color, desktop wallpaper (the theme's
   art from `themes\<theme>\backgrounds\`, first file by name). Windows uses **Fill** by default.
   It crops the edges when the image and screen have different aspect ratios.
-  If a theme has several backgrounds, Samarchy assigns one per monitor via `IDesktopWallpaper`. The set and order match upstream [omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds); where we had the same picture at a higher resolution we kept ours. Some are `.webp`. Windows 11 shows them directly, and Windows 10 gets a PNG copy. `-Wallpaper <path|keep>` overrides.
+  If a theme has several backgrounds, Samarchy assigns one per monitor via `IDesktopWallpaper`. The set and order match upstream [omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds); where we had the same picture at a higher resolution we kept ours. Bundled wallpapers are resized to cover a 4K screen and saved as WebP to keep the download small, except where that would not make them smaller. Windows 11 shows them directly, and Windows 10 gets a PNG copy. `-Wallpaper <path|keep>` overrides.
 - **Notepad++** — `Samarchy.xml`, your own style list recolored so every language
   stays covered, plus custom dark mode colors for the window. Notepad++ only
   reads its colors when it starts, so Samarchy closes it the normal way and opens
@@ -229,7 +229,7 @@ void, white.
 The first 24 plus Osaka Jade track upstream Omarchy; bluedotrb, dotrb,
 flexoki-dark and void are community Omarchy themes (from
 [awesome-omarchy](https://github.com/Wheel-Smith/awesome-omarchy)) vendored
-with the same folder format and highest-resolution wallpapers available.
+with the same folder format and wallpapers up to 4K.
 
 ### Community (105)
 aamis, aetheria, afterburn, agentuity, akane, amberbyte, aonagi,
@@ -256,7 +256,7 @@ Fan-made Omarchy-format themes vendored from their authors' GitHub repos
 Only themes whose repo has an open license are added now. Where a repo used the newer named palette keys (`red =`, `bright_red =`, …)
 or an `alacritty.toml`, the palette was converted to canonical
 `color0`–`color15` form; each theme ships its author's first wallpaper
-resized to 2560px JPEG to keep the release zip sane. Their `btop.theme` and
+at up to 2560px to keep the release zip sane. Their `btop.theme` and
 `chromium.theme` are kept where provided. Their own `neovim.lua` is not
 bundled because it is code. Where a well-known plugin has the same theme, Samarchy
 ships its own short `neovim.lua` for it, and the rest get the generated colors. Editor mappings

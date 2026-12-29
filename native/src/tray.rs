@@ -1,5 +1,5 @@
 use crate::{
-    daily,
+    daily, desktop,
     picker::{self, opening_card},
     splash::Splash,
     updates,
@@ -764,6 +764,9 @@ pub fn start(root: &Path, mut card: Option<Splash>) -> Result<()> {
         thread::spawn(move || {
             if let Err(e) = register(&registered) {
                 eprintln!("Samarchy registration failed: {e:#}");
+            }
+            if let Err(e) = desktop::follow_renamed_wallpaper(&registered) {
+                eprintln!("Cannot update the wallpaper: {e:#}");
             }
         });
         run_tray(root, login, updated, card)

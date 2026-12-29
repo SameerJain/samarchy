@@ -8,8 +8,39 @@ pub fn wallpaper(p: &Value, name: &str) -> String {
     }
 }
 
-pub fn load() -> Result<Value> {
+/// 3.1.1 turned the bundled wallpapers into WebP. Finds the new file when the old one is gone.
+pub fn renamed(path: &str) -> Option<PathBuf> {
+    let new = Path::new(path).with_extension("webp");
+    let old = path.ends_with(".jpg") || path.ends_with(".png");
+    (old && !Path::new(path).exists() && new.is_file()).then_some(new)
+}
+
+fn follow_renamed(v: &mut Value) {
+    match v {
+        Value::Object(map) => map.values_mut().for_each(follow_renamed),
+        Value::Array(list) => list.iter_mut().for_each(follow_renamed),
+        Value::String(s) => {
+            if let Some(new) = renamed(s) {
+                *s = new.to_string_lossy().into_owned();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The saved choices. Read them here when using a wallpaper, so renamed ones are found.
+pub fn saved() -> Result<Value> {
     let mut p = prefs(data_dir().join("picker.json"))?;
+    for field in ["wallpapers", "active", "undo", "history"] {
+        if let Some(v) = p.get_mut(field) {
+            follow_renamed(v);
+        }
+    }
+    Ok(p)
+}
+
+pub fn load() -> Result<Value> {
+    let mut p = saved()?;
     for field in ["wallpapers", "health", "active"] {
         ensure!(
             p[field].is_null() || p[field].is_object(),
@@ -189,6 +220,23 @@ fn revert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_wallpapers_follow_their_new_names() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let path = |name: &str| tmp.path().join(name).to_string_lossy().into_owned();
+        for name in ["a.webp", "b.jpg", "b.webp"] {
+            write(path(name), "image")?;
+        }
+        let mut p =
+            json!({"x":{"wallpaper":path("a.jpg")},"y":[path("b.jpg"), path("c.png"), "keep"]});
+        follow_renamed(&mut p);
+        // Only a file that is gone and has a new version changes.
+        let want =
+            json!({"x":{"wallpaper":path("a.webp")},"y":[path("b.jpg"), path("c.png"), "keep"]});
+        assert_eq!(p, want);
+        Ok(())
+    }
 
     #[test]
     fn partial_changes_and_retry() -> Result<()> {

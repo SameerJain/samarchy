@@ -373,7 +373,7 @@ impl Picker {
                 }
             }
             self.status = match result.and_then(|msg| {
-                self.state = prefs(data_dir().join("picker.json"))?;
+                self.state = history::saved()?;
                 if self.reload {
                     let name = msg
                         .strip_prefix("Installed ")
@@ -648,7 +648,7 @@ fn has_vulkan() -> bool {
 
 fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Picker> {
     let list = themes(&root)?;
-    let p = prefs(data_dir().join("picker.json"))?;
+    let p = history::saved()?;
     let idx = list
         .iter()
         .position(|t| t["name"] == selected(&p))

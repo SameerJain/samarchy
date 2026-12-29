@@ -110,7 +110,7 @@ impl Picker {
             );
     }
     pub(super) fn open_panel(&mut self, panel: Panel) {
-        match prefs(data_dir().join("picker.json")) {
+        match history::saved() {
             Ok(p) => self.state = p,
             Err(e) => {
                 self.status = e.to_string();

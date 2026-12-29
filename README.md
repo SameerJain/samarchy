@@ -4,7 +4,7 @@
 applies its palette everywhere at the same time: Windows colors and wallpaper,
 your terminal, editor, browsers, and the other apps you use every day.
 
-Choose from **134 themes and 226 wallpapers**, make your own, or import a theme
+Choose from **134 themes and 226 wallpapers** (up to 4K, in a 105 MB installer), make your own, or import a theme
 from GitHub.
 
 ![Samarchy picker: theme list, palette preview, and wallpaper](screenshots/picker.png)
@@ -111,7 +111,7 @@ File Explorer and context menus keep their native styling.
 
 ## Update or undo
 
-- Samarchy updates itself while it runs in the tray. It waits until its window is closed, and only tells you about the update on connections with a data limit, because the download is about 185 MB. Turn this off with **Update automatically** in the tray menu or in **Manage**.
+- Samarchy updates itself while it runs in the tray. It waits until its window is closed, and only tells you about the update on connections with a data limit, because the download is about 90 MB. Turn this off with **Update automatically** in the tray menu or in **Manage**.
 - To update right away, click **Update found**. Both ways check the SHA-256 before installing. From 3.0.2 or older, open Samarchy again yourself afterwards. Back up edited themes before upgrading from 2.0.
 - **Undo last change** reverts the apps that changed successfully. If it fails, retry before applying another theme.
 - **Restore originals** returns to your pre-Samarchy settings. Keep the `factory` folder and `.bak-samarchy` files.

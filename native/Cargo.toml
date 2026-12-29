@@ -1,6 +1,6 @@
 [package]
 name = "samarchy"
-version = "3.1.0"
+version = "3.1.1"
 edition = "2024"
 
 [dependencies]
@@ -19,3 +19,22 @@ zip = {version="9",default-features=false,features=["deflate"]}
 
 [build-dependencies]
 winresource = "0.1"
+
+# What people download. It is smaller, except for drawing and images, which need the speed.
+# Building it takes minutes longer, so tests and local builds use the normal release profile.
+[profile.ship]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.ship.package]
+image = { opt-level = 3 }
+image-webp = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
+png = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+zlib-rs = { opt-level = 3 }
+epaint = { opt-level = 3 }
+vello_cpu = { opt-level = 3 }

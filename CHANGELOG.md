@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.1
+
+- **Almost half the download.** The installer is about 105 MB, down from 196 MB, and updates are about 90 MB. The bundled wallpapers are now WebP and sized for a 4K screen. Every theme and wallpaper is still included, and the ones you picked stay picked.
+- The app itself is smaller too.
+
 ## 3.1.0
 
 - **Get themes** shows themes other people shared. Install one and it goes in **My themes**, where you can edit it like your own.

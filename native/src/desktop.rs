@@ -430,6 +430,28 @@ fn png_copy(path: PathBuf, dir: &Path) -> Result<PathBuf> {
     Ok(out)
 }
 
+/// Points Windows at the new file when an update renamed the wallpaper it is showing.
+pub fn follow_renamed_wallpaper(root: &Path) -> Result<()> {
+    let Some(new) = crate::history::renamed(&current_wallpaper()?) else {
+        return Ok(());
+    };
+    let _lock = crate::apply_lock()?;
+    let p = crate::history::load()?;
+    let active = &p["active"]["windows"];
+    // Empty means each screen has its own wallpaper from the theme.
+    let each = active["theme"].is_string() && active["wallpaper"] == "";
+    let choice = if each {
+        String::new()
+    } else {
+        new.to_string_lossy().into_owned()
+    };
+    let theme = json!({"name": active["theme"].as_str().unwrap_or_default()});
+    wallpaper(
+        &crate::context(root, theme, &choice, false, false)?,
+        &Value::Null,
+    )
+}
+
 fn wallpaper(c: &Context, b: &Value) -> Result<()> {
     if c.wallpaper.eq_ignore_ascii_case("keep") {
         return Ok(());
