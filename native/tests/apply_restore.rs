@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const APPS: &str = "vscode,cursor,obsidian,firefox,zen,thunderbird,alacritty,wezterm,nvim,discord,terminal,opencode,claude,powertoys,starship,jetbrains,qbittorrent,flow,rainmeter,omarchywm,vscodium,insiders,windsurf,sublime,zed,notepadpp,librewolf,waterfox,floorp,obs,t3code,codex,gemini,qwen,crush,pi,hermes,aider";
+const APPS: &str = "vscode,cursor,obsidian,firefox,zen,thunderbird,alacritty,wezterm,noctty,nvim,discord,terminal,opencode,claude,powertoys,starship,jetbrains,qbittorrent,flow,rainmeter,omarchywm,vscodium,insiders,windsurf,sublime,zed,notepadpp,librewolf,waterfox,floorp,obs,t3code,codex,gemini,qwen,crush,pi,hermes,aider";
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -65,6 +65,10 @@ const FILES: &[(&str, &str)] = &[
         "[window]\nopacity = 0.9\n",
     ),
     ("Home/.config/wezterm/wezterm.lua", "return {}\n"),
+    (
+        "LocalAppData/noctty/config.ghostty",
+        "\u{feff}theme = Dracula\r\n",
+    ),
     ("LocalAppData/nvim/init.lua", "-- mine\n"),
     (
         "LocalAppData/Discord-PhoenixData/device_prefs.json",

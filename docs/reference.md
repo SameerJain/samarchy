@@ -34,7 +34,9 @@ dist\Samarchy.exe --update
 For a silent install, run `Samarchy-Setup.exe --quiet`.
 
 ## What gets themed
-- **Windows Terminal** — scheme `Samarchy <Name>`, set as default. Works with
+- **Windows Terminal** — scheme `Samarchy <Name>`, set as default. Profiles with
+  their own colors, such as Windows PowerShell and Ubuntu, follow it too, and get their colors back with
+  **Restore originals**. Works with
   Store, Preview and unpackaged installs (each keeps settings.json in a
   different folder); pre-install puts every theme's scheme in, keeping yours.
 - **VS Code** — `workbench.colorTheme` set to the choice from the theme's own editor theme
@@ -88,6 +90,8 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   goes in `user.js` too, so a browser that's open while you apply can't undo it.
 - **Alacritty** — writes `samarchy.toml` next to `alacritty.toml` and adds an
   `import` line under `general` (or asks you to add it if you already import other files).
+- **Noctty** — writes `samarchy.ghostty` next to `config.ghostty` and adds a line that includes it. Press
+  `Ctrl+Shift+,` in windows that are already open.
 - **WezTerm** — writes a `Samarchy` color scheme to `~/.config/wezterm/colors`.
   Set `config.color_scheme = 'Samarchy'` once; later applies update it live.
   Restore leaves this scheme alone, since your own config names it. Delete that line to go back.
@@ -113,7 +117,8 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 - **Starship** — `[palettes.samarchy]` generated from the palette, `palette`
   set at the top of the file where TOML reads it.
 - **Console** — classic `cmd`/PS 5.1 palette slots recolored (slots 0/7 take
-  background/foreground so text stays readable).
+  background/foreground so text stays readable). Colors saved for one window, such as
+  the blue Windows PowerShell, are set aside until you restore. Open a new window to see it.
 - **Desktop + folder icons** — generated per-theme folder/Recycle Bin/This PC icons.
   Windows 11 only reads the folder icon from a machine-wide setting, so it asks for admin
   the first time and once more on `-Restore`, and every account on the PC sees the icon. The

@@ -194,6 +194,14 @@
     ]
   },
   {
+    "key": "noctty",
+    "label": "Noctty",
+    "note": "Press Ctrl+Shift+, in open windows",
+    "paths": [
+      "LOCALAPPDATA\\noctty\\config.ghostty"
+    ]
+  },
+  {
     "key": "wezterm",
     "label": "WezTerm",
     "note": "Set config.color_scheme = 'Samarchy' once",

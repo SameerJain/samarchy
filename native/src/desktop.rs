@@ -188,11 +188,15 @@ const COLOR_KEYS: [(&str, &str, &[&str]); 3] = [
     ),
 ];
 
-fn baseline(c: &Context) -> Result<Value> {
-    let path = std::env::var_os("SAMARCHY_BASELINE")
+fn baseline_path(c: &Context) -> PathBuf {
+    std::env::var_os("SAMARCHY_BASELINE")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| c.root.join("factory/baseline.json"));
+        .unwrap_or_else(|| c.root.join("factory/baseline.json"))
+}
+
+fn baseline(c: &Context) -> Result<Value> {
+    let path = baseline_path(c);
     if path.try_exists()? {
         let b: Value = serde_json::from_str(&crate::read(&path)?)?;
         ensure!(
@@ -663,6 +667,35 @@ fn icons(c: &Context, b: &Value) -> Result<()> {
     folder.map(|_| ())
 }
 
+/// Colors saved for one window, such as Windows PowerShell. They win over the shared ones.
+fn window_colors() -> Result<Value> {
+    let mut found = json!({});
+    let Some(key) = optional(RegKey::predef(HKEY_CURRENT_USER).open_subkey("Console"))? else {
+        return Ok(found);
+    };
+    for window in key.enum_keys() {
+        let window = window?;
+        let names = (0..16).map(|i| format!("ColorTable{i:02}"));
+        for name in names.chain(["ScreenColors".to_owned()]) {
+            let v = get(&format!(r"Console\{window}"), &name)?;
+            if !v.is_null() {
+                found[&window][&name] = v;
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn set_window_colors(windows: &Value, restore: bool) -> Result<()> {
+    for (window, colors) in windows.as_object().into_iter().flatten() {
+        for (name, v) in colors.as_object().into_iter().flatten() {
+            let v = if restore { v } else { &Value::Null };
+            set(&format!(r"Console\{window}"), name, v)?;
+        }
+    }
+    Ok(())
+}
+
 fn console(t: &Value) -> Result<Value> {
     let mut table = json!({});
     for (i, name) in SLOTS.iter().enumerate() {
@@ -690,7 +723,7 @@ pub fn run(c: &crate::Context, key: &str) -> anyhow::Result<()> {
         matches!(key, "windows" | "icons" | "console" | "office"),
         "Unknown desktop integration {key}"
     );
-    let b = baseline(c)?;
+    let mut b = baseline(c)?;
     match key {
         "windows" => {
             let accent = if c.restore {
@@ -709,6 +742,25 @@ pub fn run(c: &crate::Context, key: &str) -> anyhow::Result<()> {
             set(OFFICE, "UI Theme", &theme)?;
         }
         "console" => {
+            if c.restore {
+                set_window_colors(&b["console"]["windows"], true)?;
+            } else {
+                let found = window_colors()?;
+                let mut new = false;
+                for (window, colors) in found.as_object().unwrap() {
+                    let saved = &mut b["console"]["windows"][window];
+                    if saved.is_null() {
+                        *saved = colors.clone();
+                        new = true;
+                    }
+                }
+                if new {
+                    crate::write(baseline_path(c), serde_json::to_vec_pretty(&b)?)?;
+                }
+                set_window_colors(&found, false)?;
+                // The first and eighth colors, which are the theme's background and text.
+                set("Console", "ScreenColors", &json!(7))?;
+            }
             let saved = &b["console"];
             let table = if c.restore {
                 saved["colorTables"].clone()

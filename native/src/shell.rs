@@ -1,4 +1,4 @@
-use crate::{Context, backup, bak, prefs, read, render, restore, write};
+use crate::{Context, backup, bak, original, prefs, read, render, restore, write};
 use anyhow::{Context as _, Result, ensure};
 use regex::{NoExpand, Regex};
 use serde_json::{Value, json};
@@ -100,6 +100,7 @@ pub fn run(c: &Context, key: &str) -> Result<()> {
         "extras" => extras(c),
         "starship" => starship(c),
         "alacritty" | "wezterm" => terminal(c, key),
+        "noctty" => noctty(c),
         "btop" => {
             if c.test {
                 return Ok(());
@@ -628,6 +629,57 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
     Ok(())
 }
 
+/// Noctty uses Ghostty's config. A file it includes is read last, so it wins over `theme`.
+fn noctty(c: &Context) -> Result<()> {
+    const INCLUDE: &str = "# Samarchy\nconfig-file = ?samarchy.ghostty\n";
+    let path = c.local.join("noctty/config.ghostty");
+    let colors = path.with_file_name("samarchy.ghostty");
+    if !path.is_file() || !owned(&colors, c.restore)? && !c.restore {
+        return Ok(());
+    }
+    let ours = Regex::new(r"(?m)^# Samarchy\r?\nconfig-file = \?samarchy\.ghostty\r?\n?")?;
+    let old = read(&path)?;
+    if c.restore {
+        let clean = ours.replace(&old, "");
+        if clean == old {
+            return Ok(());
+        }
+        // The backup also has the exact start and end of the file.
+        if original(&path)?.is_some_and(|saved| saved.trim_end() == clean.trim_end()) {
+            return restore(&path).map(drop);
+        }
+        return write(&path, clean.as_bytes());
+    }
+    let t = &c.t;
+    let mut text = format!("{MARK}\n");
+    for (name, key) in [
+        ("background", "background"),
+        ("foreground", "foreground"),
+        ("cursor-color", "cursor"),
+        ("selection-background", "selectionBackground"),
+        ("selection-foreground", "selectionForeground"),
+    ] {
+        text += &format!("{name} = {}\n", t[key].as_str().context("Missing color")?);
+    }
+    for (i, key) in ANSI.into_iter().chain(BRIGHT).enumerate() {
+        text += &format!(
+            "palette = {i}={}\n",
+            t[key].as_str().context("Missing color")?
+        );
+    }
+    generated(&colors, &text)?;
+    if !ours.is_match(&old) {
+        backup(&path)?;
+        let gap = if old.is_empty() || old.ends_with('\n') {
+            ""
+        } else {
+            "\n"
+        };
+        write(&path, format!("{old}{gap}{INCLUDE}"))?;
+    }
+    Ok(())
+}
+
 /// btop reads the folder it was started from. With winget that is the folder of a link,
 /// not the one btop is in, so theme both.
 fn btop_dirs(exe: &Path) -> Result<Vec<PathBuf>> {
@@ -1070,6 +1122,31 @@ mod tests {
         c.restore = true;
         btop(&c, &new)?;
         assert!(read(new.join("btop.conf"))?.starts_with("color_theme = \"Default\""));
+        Ok(())
+    }
+
+    #[test]
+    fn noctty_includes_our_colors_and_goes_back() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut c = sandbox(dir.path())?;
+        let path = c.local.join("noctty/config.ghostty");
+        let colors = c.local.join("noctty/samarchy.ghostty");
+        let raw = "\u{feff}theme = Atom One Dark\r\nfont-size = 12";
+        write(&path, raw)?;
+        run(&c, "noctty")?;
+        run(&c, "noctty")?;
+        assert!(read(&path)?.ends_with("12\n# Samarchy\nconfig-file = ?samarchy.ghostty\n"));
+        assert_eq!(read(&path)?.matches("samarchy.ghostty").count(), 1);
+        let text = read(&colors)?;
+        assert!(text.contains(&format!(
+            "background = {}\n",
+            c.t["background"].as_str().unwrap()
+        )));
+        assert_eq!(text.matches("palette = ").count(), 16);
+        c.restore = true;
+        run(&c, "noctty")?;
+        assert_eq!(fs::read(&path)?, raw.as_bytes());
+        assert!(!colors.exists());
         Ok(())
     }
 

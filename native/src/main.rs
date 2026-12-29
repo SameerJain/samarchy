@@ -189,7 +189,15 @@ fn change(
     let mut state = history::load()?;
     let saved_keys;
     let keys = match keys {
-        Some(keys) => keys,
+        Some(keys) => {
+            // The person saw these when choosing, so only apps added later count as new.
+            state["known"] = apps()
+                .iter()
+                .filter(|d| picker::detected(d))
+                .map(|d| d["key"].clone())
+                .collect();
+            keys
+        }
         None if preinstall => &[],
         None => {
             saved_keys = chosen(&state)?;
@@ -494,6 +502,11 @@ mod tests {
         set("Console", "ColorTable00", &|k, n| {
             k.set_value(n, &0x123456u32)
         })?;
+        let window = r"Console\%SystemRoot%_powershell.exe";
+        for name in ["ScreenColors", "ColorTable05"] {
+            set(window, name, &|k, n| k.set_value(n, &86u32))?;
+        }
+        set(window, "QuickEdit", &|k, n| k.set_value(n, &1u32))?;
         set(r"SOFTWARE\Policies\Chromium", "Other", &|k, n| {
             k.set_value(n, &"mine")
         })?;
@@ -537,6 +550,9 @@ mod tests {
         let get = |path: &str, name: &str| fake.open_subkey(path)?.get_value::<u32, _>(name);
         assert_eq!(get(themes, "AppsUseLightTheme")?, 0);
         assert_eq!(get("Console", "ColorTable00")?, 0x40342e);
+        assert_eq!(get("Console", "ScreenColors")?, 7);
+        assert!(get(window, "ScreenColors").is_err() && get(window, "ColorTable05").is_err());
+        assert_eq!(get(window, "QuickEdit")?, 1);
         assert_eq!(
             get(r"SOFTWARE\Microsoft\Office\16.0\Common", "UI Theme")?,
             6

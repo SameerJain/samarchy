@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.2
+
+- **Every terminal follows the theme.** In Windows Terminal, profiles with their own colors, such as Windows PowerShell and Ubuntu, kept them before. Classic PowerShell windows did too. **Restore originals** brings those colors back.
+- Noctty is supported.
+- Apps you install after choosing your apps are ticked the next time you open Samarchy. Before, they stayed off without saying so.
+
 ## 3.1.1
 
 - **Almost half the download.** The installer is about 105 MB, down from 196 MB, and updates are about 90 MB. The bundled wallpapers are now WebP and sized for a 4K screen. Every theme and wallpaper is still included, and the ones you picked stay picked.

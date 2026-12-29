@@ -7,7 +7,18 @@ use std::{
     time::Duration,
 };
 
-fn detected(d: &Value) -> bool {
+/// An app that was installed after the last time apps were chosen.
+fn is_new(p: &Value, key: &Value) -> bool {
+    match p["known"].as_array() {
+        Some(known) => !known.contains(key),
+        // Before 3.1.2 this wasn't saved, and terminals were easy to miss.
+        None => {
+            let key = key.as_str().unwrap();
+            matches!(key, "alacritty" | "wezterm" | "noctty") && p["health"][key].is_null()
+        }
+    }
+}
+pub fn detected(d: &Value) -> bool {
     if let Some(key) = d["registry"].as_str() {
         return winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
             .open_subkey(key)
@@ -662,6 +673,7 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
                 found
             } else {
                 p["apps"].as_array().is_some_and(|a| a.contains(&d["key"]))
+                    || found && is_new(&p, &d["key"])
             };
             (d, found, on)
         })
@@ -755,6 +767,15 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_apps_nobody_saw_yet_are_new() {
+        let old = json!({"apps":["vscode"],"health":{"wezterm":{}}});
+        assert!(is_new(&old, &json!("alacritty")));
+        assert!(!is_new(&old, &json!("wezterm")) && !is_new(&old, &json!("edge")));
+        let p = json!({"apps":["vscode"],"known":["vscode","alacritty"]});
+        assert!(is_new(&p, &json!("edge")) && !is_new(&p, &json!("alacritty")));
+    }
 
     #[test]
     fn small_preview_is_kept_until_the_wallpaper_changes() -> Result<()> {

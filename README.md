@@ -100,11 +100,13 @@ Samarchy takes only the colors and wallpapers from a link. Any code or extension
 
 ## What gets themed
 
-Windows colors, wallpaper and icons, plus apps such as Terminal, VS Code,
+Windows colors, wallpaper and icons, plus apps such as Windows Terminal, PowerShell,
+Command Prompt, Git Bash, Alacritty, Noctty, VS Code,
 Cursor, Chrome, Firefox, Obsidian and Spotify. AI coding tools are covered too:
 Claude Code, OpenCode, T3 Code, Codex CLI, Gemini CLI, Qwen Code, Crush, Pi,
 Hermes Agent and Aider. Some apps need a restart.
 Chrome may show “Managed by your organization” while its color policy is active.
+An app you install later is ticked the next time you open Samarchy.
 File Explorer and context menus keep their native styling.
 
 [All supported apps and limitations](docs/reference.md#what-gets-themed) · [Themes, build instructions and CLI](docs/reference.md)

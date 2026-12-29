@@ -778,6 +778,67 @@ fn our_scheme(name: &Value) -> bool {
         .is_some_and(|s| s.starts_with("Samarchy ") || s.starts_with("Omarchy "))
 }
 
+/// What a profile can set to ignore the default colors.
+const OWN_COLORS: [&str; 5] = [
+    "colorScheme",
+    "background",
+    "foreground",
+    "cursorColor",
+    "selectionBackground",
+];
+
+fn same_profile(a: &Value, b: &Value) -> bool {
+    let id = if a["guid"].is_string() {
+        "guid"
+    } else {
+        "name"
+    };
+    a[id].is_string() && a[id] == b[id]
+}
+
+fn profile_list(wt: &Value) -> &[Value] {
+    wt["profiles"]["list"].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// Adds profiles made after the backup to it, so Restore originals knows their colors too.
+fn remember_profiles(orig: &mut Value, wt: &Value) -> bool {
+    let mut added = false;
+    for p in profile_list(wt) {
+        let mine = OWN_COLORS
+            .iter()
+            .any(|k| !p[*k].is_null() && !our_scheme(&p[*k]));
+        if mine && !profile_list(orig).iter().any(|o| same_profile(p, o)) {
+            if let Some(list) = orig
+                .pointer_mut("/profiles/list")
+                .and_then(Value::as_array_mut)
+            {
+                list.push(p.clone());
+                added = true;
+            }
+        }
+    }
+    added
+}
+
+fn use_scheme(profile: &mut serde_json::Map<String, Value>, name: &Value) {
+    for key in OWN_COLORS {
+        profile.shift_remove(key);
+    }
+    profile.insert("colorScheme".into(), name.clone());
+}
+
+fn own_colors_back(profile: &mut serde_json::Map<String, Value>, orig: Option<&Value>) {
+    if !profile.get("colorScheme").is_some_and(our_scheme) {
+        return;
+    }
+    profile.shift_remove("colorScheme");
+    for key in OWN_COLORS {
+        if let Some(v) = orig.and_then(|o| o.get(key)) {
+            profile.entry(key).or_insert_with(|| v.clone());
+        }
+    }
+}
+
 fn theme_terminal(c: &Context, wt: &mut Value, schemes: &mut Vec<Value>) -> Result<()> {
     for theme in crate::palette::themes(&c.root)? {
         let item = scheme(&theme);
@@ -798,8 +859,21 @@ fn theme_terminal(c: &Context, wt: &mut Value, schemes: &mut Vec<Value>) -> Resu
         if defaults.is_string() || defaults.is_null() {
             *defaults = json!({});
         }
-        ensure!(defaults.is_object(), "Invalid Terminal defaults");
-        defaults["colorScheme"] = name.clone();
+        use_scheme(
+            defaults
+                .as_object_mut()
+                .context("Invalid Terminal defaults")?,
+            name,
+        );
+        // These win over the defaults. Ones with a source can also get colors from the app that added them.
+        let list = wt
+            .pointer_mut("/profiles/list")
+            .and_then(Value::as_array_mut);
+        for p in list.into_iter().flatten().filter_map(Value::as_object_mut) {
+            if p.contains_key("source") || OWN_COLORS.iter().any(|k| p.contains_key(*k)) {
+                use_scheme(p, name);
+            }
+        }
     }
     Ok(())
 }
@@ -814,12 +888,15 @@ fn restore_terminal(wt: &mut Value, schemes: &mut Vec<Value>, orig: &Value) {
         .pointer_mut("/profiles/defaults")
         .and_then(Value::as_object_mut)
     {
-        if defaults.get("colorScheme").is_some_and(our_scheme) {
-            if let Some(v) = orig.pointer("/profiles/defaults/colorScheme") {
-                defaults.insert("colorScheme".into(), v.clone());
-            } else {
-                defaults.remove("colorScheme");
-            }
+        own_colors_back(defaults, orig.pointer("/profiles/defaults"));
+    }
+    let list = wt
+        .pointer_mut("/profiles/list")
+        .and_then(Value::as_array_mut);
+    for p in list.into_iter().flatten() {
+        let old = profile_list(orig).iter().find(|o| same_profile(p, o));
+        if let Some(p) = p.as_object_mut() {
+            own_colors_back(p, old);
         }
     }
     for (parent, key) in [("/profiles", "defaults"), ("", "profiles")] {
@@ -865,7 +942,8 @@ fn terminal(c: &Context) -> Result<()> {
     }
     let before = wt.clone();
     let saved = original(&path)?;
-    let orig: Value = serde_json::from_str(saved.as_deref().unwrap_or(&raw))?;
+    let mut orig: Value = serde_json::from_str(saved.as_deref().unwrap_or(&raw))?;
+    let remembered = !c.restore && !c.preinstall && remember_profiles(&mut orig, &wt);
     let mut schemes = match &wt["schemes"] {
         Value::Null => vec![],
         Value::Array(a) => a.clone(),
@@ -891,6 +969,9 @@ fn terminal(c: &Context) -> Result<()> {
         } else {
             if !c.restore {
                 backup(&path)?;
+                if remembered {
+                    write(crate::bak(&path), serde_json::to_vec_pretty(&orig)?)?;
+                }
             }
             write(path, serde_json::to_vec_pretty(&wt)?)?;
         }
@@ -1025,6 +1106,48 @@ mod tests {
         c.restore = true;
         run(&c, "zed")?;
         assert_eq!(read(&path)?, raw);
+        Ok(())
+    }
+
+    #[test]
+    fn terminal_profiles_with_their_own_colors_follow_the_theme() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut c = sandbox(tmp.path())?;
+        let path = c.local.join("Microsoft/Windows Terminal/settings.json");
+        let mut before = json!({"profiles":{"defaults":{"background":"#111111"},"list":[
+            {"guid":"{1}","name":"Windows PowerShell","colorScheme":"Campbell Powershell"},
+            {"guid":"{2}","name":"Ubuntu","source":"Canonical","foreground":"#ffffff"},
+            {"guid":"{3}","name":"Command Prompt"},
+        ]},"schemes":[]});
+        write(&path, before.to_string())?;
+        run(&c, "terminal")?;
+        let name = c.t["windowsTerminal"]["schemeName"].clone();
+        let mut now: Value = serde_json::from_str(&read(&path)?)?;
+        for p in [
+            &now["profiles"]["defaults"],
+            &now["profiles"]["list"][0],
+            &now["profiles"]["list"][1],
+        ] {
+            assert_eq!(p["colorScheme"], name);
+            assert!(p["background"].is_null() && p["foreground"].is_null());
+        }
+        assert_eq!(now["profiles"]["list"][2], before["profiles"]["list"][2]);
+        // One that was added after the backup.
+        let new = json!({"guid":"{4}","name":"New","colorScheme":"Mine"});
+        for v in [&mut now, &mut before] {
+            v["profiles"]["list"]
+                .as_array_mut()
+                .unwrap()
+                .push(new.clone());
+        }
+        write(&path, now.to_string())?;
+        run(&c, "terminal")?;
+        run(&c, "terminal")?;
+        let now: Value = serde_json::from_str(&read(&path)?)?;
+        assert_eq!(now["profiles"]["list"][3]["colorScheme"], name);
+        c.restore = true;
+        run(&c, "terminal")?;
+        assert_eq!(serde_json::from_str::<Value>(&read(&path)?)?, before);
         Ok(())
     }
 
