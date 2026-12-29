@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.3
+
+- Alacritty is themed even if you never made a settings file for it. Before, it was skipped but still listed as done.
+
 ## 3.1.2
 
 - **Every terminal follows the theme.** In Windows Terminal, profiles with their own colors, such as Windows PowerShell and Ubuntu, kept them before. Classic PowerShell windows did too. **Restore originals** brings those colors back.

@@ -569,7 +569,10 @@ fn terminal(c: &Context, key: &str) -> Result<()> {
         return generated(&dir.join("colors/Samarchy.toml"), &scheme);
     }
     let dir = c.roaming.join("alacritty");
-    if !dir.is_dir() {
+    // Alacritty doesn't make its settings folder itself.
+    let installed = env::var_os("ProgramFiles")
+        .is_some_and(|p| Path::new(&p).join("Alacritty/alacritty.exe").is_file());
+    if !dir.is_dir() && (c.restore || !installed) {
         return Ok(());
     }
     let path = dir.join("alacritty.toml");

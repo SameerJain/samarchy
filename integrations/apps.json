@@ -190,7 +190,8 @@
     "key": "alacritty",
     "label": "Alacritty",
     "paths": [
-      "APPDATA\\alacritty"
+      "APPDATA\\alacritty",
+      "ProgramFiles\\Alacritty\\alacritty.exe"
     ]
   },
   {
