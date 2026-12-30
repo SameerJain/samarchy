@@ -13,8 +13,9 @@ from GitHub.
 
 Open the installer to launch the picker. No admin rights required. The installer
 is unsigned, so Windows may show a SmartScreen warning, and antivirus like Norton
-may block it. If yours does, allow Samarchy in it and run the installer again. To
-check your download first, compare it with the `.sha256` file on the release page.
+or Windows Defender may block it by mistake. Before you allow it, compare your
+download with the `.sha256` file on the release page. Then allow Samarchy in your
+antivirus and run the installer again.
 
 ## What is Samarchy?
 

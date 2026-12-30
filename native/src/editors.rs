@@ -800,9 +800,15 @@ fn profile_list(wt: &Value) -> &[Value] {
     wt["profiles"]["list"].as_array().map_or(&[], Vec::as_slice)
 }
 
-/// Adds profiles made after the backup to it, so Restore originals knows their colors too.
-fn remember_profiles(orig: &mut Value, wt: &Value) -> bool {
+/// Adds what changed after the backup to it, so Restore originals knows those colors too.
+fn remember_own(orig: &mut Value, wt: &Value) -> bool {
     let mut added = false;
+    if let Some(theme) = wt.get("theme") {
+        if theme != WINDOW && orig.get("theme") != Some(theme) {
+            orig["theme"] = theme.clone();
+            added = true;
+        }
+    }
     for p in profile_list(wt) {
         let mine = OWN_COLORS
             .iter()
@@ -820,14 +826,39 @@ fn remember_profiles(orig: &mut Value, wt: &Value) -> bool {
     added
 }
 
+const WINDOW: &str = "Samarchy";
+
+/// The tab bar and window edges. A profile's colors only cover the text area.
+fn window_theme(t: &Value) -> Value {
+    let light = t["windows"]["personalizeAppsLight"] == 1;
+    json!({
+        "name": WINDOW,
+        "tab": {"background": "terminalBackground"},
+        "tabRow": {"background": t["backgroundDark"], "unfocusedBackground": t["backgroundDark"]},
+        "window": {"applicationTheme": if light { "light" } else { "dark" }},
+    })
+}
+
+fn remove_window_theme(wt: &mut Value) {
+    if let Some(themes) = wt.get_mut("themes").and_then(Value::as_array_mut) {
+        themes.retain(|t| t["name"] != WINDOW);
+    }
+}
+
 fn use_scheme(profile: &mut serde_json::Map<String, Value>, name: &Value) {
     for key in OWN_COLORS {
-        profile.shift_remove(key);
+        // Null also turns off a color from the app that added the profile, like Ubuntu's purple.
+        profile.insert(key.into(), Value::Null);
     }
     profile.insert("colorScheme".into(), name.clone());
 }
 
 fn own_colors_back(profile: &mut serde_json::Map<String, Value>, orig: Option<&Value>) {
+    for key in OWN_COLORS {
+        if profile.get(key).is_some_and(Value::is_null) {
+            profile.shift_remove(key);
+        }
+    }
     if !profile.get("colorScheme").is_some_and(our_scheme) {
         return;
     }
@@ -865,15 +896,22 @@ fn theme_terminal(c: &Context, wt: &mut Value, schemes: &mut Vec<Value>) -> Resu
                 .context("Invalid Terminal defaults")?,
             name,
         );
-        // These win over the defaults. Ones with a source can also get colors from the app that added them.
+        // These win over the defaults, and so do colors from the app that added a profile.
         let list = wt
             .pointer_mut("/profiles/list")
             .and_then(Value::as_array_mut);
         for p in list.into_iter().flatten().filter_map(Value::as_object_mut) {
-            if p.contains_key("source") || OWN_COLORS.iter().any(|k| p.contains_key(*k)) {
-                use_scheme(p, name);
-            }
+            use_scheme(p, name);
         }
+        remove_window_theme(wt);
+        if !wt["themes"].is_array() {
+            wt["themes"] = json!([]);
+        }
+        wt["themes"]
+            .as_array_mut()
+            .unwrap()
+            .push(window_theme(&c.t));
+        wt["theme"] = json!(WINDOW);
     }
     Ok(())
 }
@@ -899,6 +937,18 @@ fn restore_terminal(wt: &mut Value, schemes: &mut Vec<Value>, orig: &Value) {
             own_colors_back(p, old);
         }
     }
+    remove_window_theme(wt);
+    if let Some(map) = wt.as_object_mut() {
+        if map.get("themes") == Some(&json!([])) && orig.get("themes").is_none() {
+            map.shift_remove("themes");
+        }
+        if map.get("theme") == Some(&json!(WINDOW)) {
+            map.shift_remove("theme");
+            if let Some(v) = orig.get("theme") {
+                map.insert("theme".into(), v.clone());
+            }
+        }
+    }
     for (parent, key) in [("/profiles", "defaults"), ("", "profiles")] {
         if let Some(map) = wt.pointer_mut(parent).and_then(Value::as_object_mut) {
             if map.get(key) == Some(&json!({})) {
@@ -917,17 +967,21 @@ fn restore_terminal(wt: &mut Value, schemes: &mut Vec<Value>, orig: &Value) {
 }
 
 fn terminal(c: &Context) -> Result<()> {
-    let Some(path) = [
+    for dir in [
         "Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState",
         "Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState",
         "Microsoft/Windows Terminal",
         "Microsoft/Windows Terminal Preview",
-    ]
-    .iter()
-    .map(|d| c.local.join(d).join("settings.json"))
-    .find(|p| p.is_file()) else {
-        return Ok(());
-    };
+    ] {
+        let path = c.local.join(dir).join("settings.json");
+        if path.is_file() {
+            terminal_settings(c, path)?;
+        }
+    }
+    Ok(())
+}
+
+fn terminal_settings(c: &Context, path: PathBuf) -> Result<()> {
     let raw = read(&path)?;
     let mut wt: Value = serde_json::from_str(&raw)?;
     ensure!(wt.is_object(), "Invalid Terminal settings");
@@ -943,7 +997,7 @@ fn terminal(c: &Context) -> Result<()> {
     let before = wt.clone();
     let saved = original(&path)?;
     let mut orig: Value = serde_json::from_str(saved.as_deref().unwrap_or(&raw))?;
-    let remembered = !c.restore && !c.preinstall && remember_profiles(&mut orig, &wt);
+    let remembered = !c.restore && !c.preinstall && remember_own(&mut orig, &wt);
     let mut schemes = match &wt["schemes"] {
         Value::Null => vec![],
         Value::Array(a) => a.clone(),
@@ -1118,7 +1172,7 @@ mod tests {
             {"guid":"{1}","name":"Windows PowerShell","colorScheme":"Campbell Powershell"},
             {"guid":"{2}","name":"Ubuntu","source":"Canonical","foreground":"#ffffff"},
             {"guid":"{3}","name":"Command Prompt"},
-        ]},"schemes":[]});
+        ]},"schemes":[],"theme":"light","themes":[{"name":"Mine"}]});
         write(&path, before.to_string())?;
         run(&c, "terminal")?;
         let name = c.t["windowsTerminal"]["schemeName"].clone();
@@ -1127,11 +1181,20 @@ mod tests {
             &now["profiles"]["defaults"],
             &now["profiles"]["list"][0],
             &now["profiles"]["list"][1],
+            &now["profiles"]["list"][2],
         ] {
             assert_eq!(p["colorScheme"], name);
-            assert!(p["background"].is_null() && p["foreground"].is_null());
+            // Set to null, not missing, or the color from Ubuntu's own file comes back.
+            assert_eq!(p.get("background"), Some(&Value::Null));
+            assert_eq!(p.get("foreground"), Some(&Value::Null));
         }
-        assert_eq!(now["profiles"]["list"][2], before["profiles"]["list"][2]);
+        assert_eq!(now["theme"], WINDOW);
+        assert_eq!(now["themes"].as_array().unwrap().len(), 2);
+        assert_eq!(now["themes"][1]["window"]["applicationTheme"], "dark");
+        assert_eq!(
+            now["themes"][1]["tabRow"]["background"],
+            c.t["backgroundDark"]
+        );
         // One that was added after the backup.
         let new = json!({"guid":"{4}","name":"New","colorScheme":"Mine"});
         for v in [&mut now, &mut before] {
@@ -1145,9 +1208,36 @@ mod tests {
         run(&c, "terminal")?;
         let now: Value = serde_json::from_str(&read(&path)?)?;
         assert_eq!(now["profiles"]["list"][3]["colorScheme"], name);
+        assert_eq!(now["themes"].as_array().unwrap().len(), 2);
         c.restore = true;
         run(&c, "terminal")?;
         assert_eq!(serde_json::from_str::<Value>(&read(&path)?)?, before);
+        Ok(())
+    }
+
+    #[test]
+    fn every_installed_windows_terminal_is_themed_and_restored() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut c = sandbox(tmp.path())?;
+        let raw = json!({"profiles":{"defaults":{"colorScheme":"Mine"},"list":[]}});
+        let paths = ["Windows Terminal", "Windows Terminal Preview"]
+            .map(|d| c.local.join("Microsoft").join(d).join("settings.json"));
+        for path in &paths {
+            write(path, raw.to_string())?;
+        }
+        run(&c, "terminal")?;
+        for path in &paths {
+            let now: Value = serde_json::from_str(&read(path)?)?;
+            assert_eq!(
+                now["profiles"]["defaults"]["colorScheme"],
+                c.t["windowsTerminal"]["schemeName"]
+            );
+        }
+        c.restore = true;
+        run(&c, "terminal")?;
+        for path in &paths {
+            assert_eq!(serde_json::from_str::<Value>(&read(path)?)?, raw);
+        }
         Ok(())
     }
 

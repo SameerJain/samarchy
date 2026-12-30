@@ -35,10 +35,9 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
 
 ## What gets themed
 - **Windows Terminal** — scheme `Samarchy <Name>`, set as default. Profiles with
-  their own colors, such as Windows PowerShell and Ubuntu, follow it too, and get their colors back with
-  **Restore originals**. Works with
-  Store, Preview and unpackaged installs (each keeps settings.json in a
-  different folder); pre-install puts every theme's scheme in, keeping yours.
+  their own colors, such as Windows PowerShell and Ubuntu, follow it too. So does the tab bar, with a window theme called
+  `Samarchy`. **Restore originals** brings your own colors and window theme back. Works with
+  Store, Preview and unpackaged installs, all of them if you have more than one; pre-install puts every theme's scheme in, keeping yours.
 - **VS Code** — `workbench.colorTheme` set to the choice from the theme's own editor theme
   (name + extension from the theme's `vscode.json`). Extensions auto-install on
   apply. Only the theme line changes, so comments and your own

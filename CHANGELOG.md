@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.4
+
+- **The whole Windows Terminal window follows the theme**, tab bar included, for PowerShell 7 and every other profile.
+- Ubuntu's window no longer stays purple. Other profiles that get their colors from the app that added them are fixed too.
+- If you have both Windows Terminal and Windows Terminal Preview, both are themed. Before, only one was.
+
 ## 3.1.3
 
 - Alacritty is themed even if you never made a settings file for it. Before, it was skipped but still listed as done.
