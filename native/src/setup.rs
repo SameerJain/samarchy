@@ -44,12 +44,12 @@ fn run(exe: &Path) -> Result<PathBuf> {
         tray::close()?;
         // Move a pre-rebrand install folder to the new name, when it is the
         // default Programs folder. If the move fails, install in place.
-        if root.file_name().is_some_and(|n| n == "OmarchyThemeSystem") {
-            if let Some(target) = root.parent().map(|p| p.join(FOLDER)) {
-                if !target.exists() && fs::rename(&root, &target).is_ok() {
-                    root = target;
-                }
-            }
+        if root.file_name().is_some_and(|n| n == "OmarchyThemeSystem")
+            && let Some(target) = root.parent().map(|p| p.join(FOLDER))
+            && !target.exists()
+            && fs::rename(&root, &target).is_ok()
+        {
+            root = target;
         }
     }
     install(exe, &root)?;

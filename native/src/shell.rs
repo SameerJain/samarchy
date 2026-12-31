@@ -402,11 +402,11 @@ fn environment(c: &Context) -> Result<()> {
             "EZA_COLORS",
             "EZA_COLORS.absent",
         ] {
-            if saved.get_raw_value(name).is_err() {
-                if let Ok(v) = old_saved.get_raw_value(name) {
-                    saved.set_raw_value(name, &v)?;
-                    old_saved.delete_value(name)?;
-                }
+            if saved.get_raw_value(name).is_err()
+                && let Ok(v) = old_saved.get_raw_value(name)
+            {
+                saved.set_raw_value(name, &v)?;
+                old_saved.delete_value(name)?;
             }
         }
     }
