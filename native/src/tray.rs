@@ -1,5 +1,5 @@
 use crate::{
-    daily, desktop,
+    check, daily, desktop,
     picker::{self, opening_card},
     splash::Splash,
     updates,
@@ -457,7 +457,7 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
             }
             item(
                 sub,
-                9 + i,
+                10 + i,
                 &title(t).replace('&', "&&"),
                 checked(Some(name) == selected),
             )?;
@@ -479,6 +479,7 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
     )?;
     item(m.0, 8, "Update automatically", checked(updates::auto(&p)))?;
     item(m.0, 6, "Pre-install all themes", 0)?;
+    item(m.0, 9, "Report a problem", 0)?;
     item(m.0, 0, "", MF_SEPARATOR)?;
     item(m.0, 7, "Exit", 0)?;
     let choice = unsafe {
@@ -508,8 +509,13 @@ fn menu(hwnd: HWND, root: &Path, tx: &Sender<Job>) -> Result<()> {
         6 => tx.send(Job::Preinstall)?,
         7 => unsafe { PostQuitMessage(0) },
         8 => updates::set_auto(!updates::auto(&p))?,
+        9 => unsafe {
+            let url = wide(check::report_url(&check::report()?));
+            let (open, none) = (w!("open"), null());
+            ShellExecuteW(null_mut(), open, url.as_ptr(), none, none, SW_SHOWNORMAL);
+        },
         id => {
-            let t = &themes[id as usize - 9];
+            let t = &themes[id as usize - 10];
             tx.send(Job::Theme(
                 t["name"].as_str().unwrap().to_owned(),
                 title(t).to_owned(),
@@ -675,6 +681,12 @@ fn run_tray(root: &Path, login: bool, updated: bool, card: Option<Splash>) -> Re
                         if !visible {
                             visible = Shell_NotifyIconW(NIM_ADD, &icon) != 0;
                         }
+                        thread::spawn(move || {
+                            let problems = check::timed();
+                            if !problems.is_empty() {
+                                notify(handle as HWND, &problems.join("\n"));
+                            }
+                        });
                         schedule(&tx, false)
                     }
                     UPDATE if msg.wParam == INSTALLED => {

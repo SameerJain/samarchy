@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.2.0
+
+- **Samarchy double-checks every theme change.** It looks again after a few seconds, 3 minutes and 15 minutes. If an app lost the theme's settings, or an open browser still shows the old color, it tells you which one and what to do.
+- **Restart apps** is new. When an open browser only shows the theme after a restart, one click closes it and opens it again with your windows and tabs. It works for Chrome, Chromium, Brave, Zen, Firefox, LibreWolf, Waterfox and Floorp. It never force-closes anything, and it asks first, because private windows don't come back. Zen is the one it was tried on, so please report any other that doesn't come back.
+- **Report a problem** is new, in **App status** and the tray menu. It opens a form on GitHub that already has your theme, the apps that failed and a short log. Your user name, PC name and folder names are taken out, and nothing is posted until you submit it.
+- Chrome no longer lists an unknown policy from Samarchy in `chrome://policy`.
+- **Security:** themes installed from a GitHub link with 1.x or 2.0 now only bring colors and wallpapers, like newer ones. Before, one could still run its own Neovim code or pick a VS Code extension. Pictures that are far too large are refused, and a fake Windows file next to Setup is much less likely to be loaded.
+
 ## 3.1.4
 
 - **The whole Windows Terminal window follows the theme**, tab bar included, for PowerShell 7 and every other profile.

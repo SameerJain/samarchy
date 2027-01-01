@@ -139,7 +139,7 @@ pub fn share_url(t: &Value, all: &[Value]) -> Result<String> {
     ))
 }
 
-fn encode(text: &str) -> String {
+pub fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b if b.is_ascii_alphanumeric() => char::from(b).to_string(),

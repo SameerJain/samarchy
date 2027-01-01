@@ -407,11 +407,22 @@ fn spread(images: &[Vec<u16>]) -> bool {
     }
 }
 
-fn windows_10() -> bool {
+fn build() -> u32 {
     RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
         .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"))
-        .is_ok_and(|b| b.parse().is_ok_and(|b: u32| b < 22000))
+        .ok()
+        .and_then(|b| b.parse().ok())
+        .unwrap_or(u32::MAX)
+}
+
+fn windows_10() -> bool {
+    build() < 22000
+}
+
+/// Such as "11 (26200)".
+pub fn windows_version() -> String {
+    format!("{} ({})", if windows_10() { 10 } else { 11 }, build())
 }
 
 // Windows 10 cannot show WebP wallpapers, so give it a PNG copy.

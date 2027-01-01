@@ -28,6 +28,7 @@ dist\Samarchy.exe --install https://github.com/owner/samarchy-name-theme
 dist\Samarchy.exe -Theme nord -Apps terminal,vscode -Wallpaper keep
 dist\Samarchy.exe -Restore -Apps flow,obsidian
 dist\Samarchy.exe --undo
+dist\Samarchy.exe --check
 dist\Samarchy.exe --update
 ```
 
@@ -75,17 +76,22 @@ For a silent install, run `Samarchy-Setup.exe --quiet`.
   it can't revert the write, then relaunched.
 - **Browsers** — Chrome, Chromium and Brave get the theme's browser color,
   the way upstream Omarchy sets it: the `BrowserThemeColor` policy (theme's
-  `chromium.theme`, else background) plus `BrowserColorScheme = device`, so
-  dark/light follows Windows. Open browsers reload it at once
-  (`--refresh-platform-policy`). `HKCU\SOFTWARE\Policies` is admin-owned, so
+  `chromium.theme`, else background). Dark/light follows Windows. Open browsers
+  are told to reload it (`--refresh-platform-policy`), which can take a few
+  minutes, mostly right after the browser started. Samarchy looks at the color
+  the browser saved in its `Local State` file and tells you if it has to be
+  reopened. **Restart apps** does that for you. `HKCU\SOFTWARE\Policies` is admin-owned, so
   the first apply asks Windows for admin once to let you write those keys;
-  later switches never prompt. **Edge** ignores that policy, so it only follows
+  later switches never prompt. That permission stays after **Restore originals**
+  and after uninstalling. **Edge** ignores that policy, so it only follows
   Windows light and dark.
 - **Zen Browser** — writes a backed-up `userChrome.css` block that themes Zen's
   sidebars, tab list, URL bar, toolbar, selection, and status panel. Restart
-  Zen after applying so Firefox chrome reloads the stylesheet.
+  Zen after applying so Firefox chrome reloads the stylesheet. **Restart apps**
+  does it for you.
 - **Firefox, LibreWolf, Waterfox, Floorp and Thunderbird** — same backed-up `userChrome.css` block as Zen,
-  for every profile. Restart them after applying. The setting that lets them read it
+  for every profile. Restart them after applying. **Restart apps** does it for the browsers. It uses the Windows
+  Restart Manager, the way an installer does, so nothing is closed by force. The setting that lets them read it
   goes in `user.js` too, so a browser that's open while you apply can't undo it.
 - **Alacritty** — writes `samarchy.toml` next to `alacritty.toml` and adds an
   `import` line under `general` (or asks you to add it if you already import other files).
@@ -267,6 +273,7 @@ ships its own short `neovim.lua` for it, and the rest get the generated colors. 
 with no working marketplace extension use the generated local palette theme.
 Themes imported through **Get themes** > **Install from a GitHub link** appear under **Community**.
 Only their colors and wallpapers are used. `neovim.lua` and `vscode.json` are ignored.
+Pictures over 50 million pixels or 64 MB are refused.
 
 
 ## Layout

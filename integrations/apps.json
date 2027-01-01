@@ -75,7 +75,7 @@
   {
     "key": "chrome",
     "label": "Chrome",
-    "note": "Recolors open windows live. Windows asks for admin the first time only",
+    "note": "Open windows can take a few minutes. Reopen it if they keep the old color. Windows asks for admin the first time only",
     "paths": [
       "LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Preferences"
     ]
@@ -83,7 +83,7 @@
   {
     "key": "chromium",
     "label": "Chromium",
-    "note": "Recolors open windows live. Windows asks for admin the first time only",
+    "note": "Open windows can take a few minutes. Reopen it if they keep the old color. Windows asks for admin the first time only",
     "paths": [
       "LOCALAPPDATA\\Chromium\\User Data"
     ]
@@ -99,7 +99,7 @@
   {
     "key": "brave",
     "label": "Brave",
-    "note": "Recolors open windows live. Windows asks for admin the first time only",
+    "note": "Open windows can take a few minutes. Reopen it if they keep the old color. Windows asks for admin the first time only",
     "paths": [
       "LOCALAPPDATA\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Preferences"
     ]

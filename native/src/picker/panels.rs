@@ -8,6 +8,7 @@ pub(super) enum Panel {
     Browse,
     Restore,
     Undo,
+    Restart,
     Change(usize, bool),
 }
 
@@ -20,6 +21,7 @@ fn screen_size(space: Vec2, aspect: f32) -> Vec2 {
 fn app_group(found: bool, result: &Value) -> usize {
     match result["status"].as_str() {
         Some("error") => 0,
+        _ if result["problem"].is_string() => 0,
         _ if !found => 3,
         Some("ok") => 1,
         _ => 2,
@@ -110,6 +112,10 @@ impl Picker {
             );
     }
     pub(super) fn open_panel(&mut self, panel: Panel) {
+        if panel == Panel::Health {
+            // Without this the list still opens, as it was after the last look.
+            let _ = check::now();
+        }
         match history::saved() {
             Ok(p) => self.state = p,
             Err(e) => {
@@ -122,6 +128,7 @@ impl Picker {
                 *found = detected(d);
             }
         }
+        self.restarts = reopen::waiting(&self.state);
         self.panel = Some(panel);
     }
     pub(super) fn show_progress(&self, ui: &egui::Ui) {
@@ -164,6 +171,7 @@ impl Picker {
                     Panel::Browse => "Get themes",
                     Panel::Restore => "Restore originals?",
                     Panel::Undo => "Undo last change?",
+                    Panel::Restart => "Restart these apps?",
                     Panel::Change(_, true) => "Remove theme?",
                     Panel::Change(_, false) => "Update or reinstall theme?",
                 });
@@ -177,13 +185,28 @@ impl Picker {
             match panel {
                 Panel::Health => {
                     ui.label("Did your last theme change work in each app? This list only reports. It changes nothing.");
+                    ui.horizontal_wrapped(|ui| {
+                        if !self.restarts.is_empty() && ui.button("Restart apps").clicked() {
+                            self.panel = Some(Panel::Restart);
+                        }
+                        if ui.button("Report a problem").clicked() {
+                            match check::report() {
+                                Ok(report) => {
+                                    ui.ctx().open_url(egui::OpenUrl::new_tab(check::report_url(&report)));
+                                    ui.ctx().copy_text(report);
+                                }
+                                Err(e) => self.status = e.to_string(),
+                            }
+                        }
+                        ui.weak("Opens a filled-in form on GitHub and copies the details. Nothing is posted until you submit it there.");
+                    });
                     let mut groups: [Vec<&Value>; 4] = Default::default();
                     for (d, found, _) in &self.defs {
                         groups[app_group(*found, &self.state["health"][d["key"].as_str().unwrap()])].push(d);
                     }
                     egui::ScrollArea::vertical().id_salt("health").max_height(height).show(ui, |ui| {
                         for (i, (title, color, help)) in [
-                            ("Needs attention", Color32::LIGHT_RED, "The last change failed here. Fix the problem below, then apply the theme again."),
+                            ("Needs attention", Color32::LIGHT_RED, "The last change did not work here. This is what is wrong."),
                             ("Working", Color32::LIGHT_GREEN, "The last change finished here."),
                             ("Not themed yet", Color32::LIGHT_YELLOW, "Installed, but Samarchy has no result yet. Tick the app and apply a theme."),
                             ("Not installed", Color32::GRAY, "Samarchy did not find these on this PC. You can ignore them."),
@@ -202,7 +225,8 @@ impl Picker {
                                 continue;
                             }
                             for d in &groups[i] {
-                                let message = self.state["health"][d["key"].as_str().unwrap()]["message"].as_str().unwrap_or_default();
+                                let result = &self.state["health"][d["key"].as_str().unwrap()];
+                                let message = result["problem"].as_str().or(result["message"].as_str()).unwrap_or_default();
                                 let theme = self.list.iter().find(|t| t["name"] == message).map_or(message, |t| t["displayName"].as_str().unwrap());
                                 ui.horizontal_wrapped(|ui| {
                                     ui.strong(d["label"].as_str().unwrap());
@@ -299,6 +323,20 @@ impl Picker {
                         ui.close();
                     }
                 }
+                Panel::Restart => {
+                    ui.label("They only show the new theme after a restart. Samarchy closes them and opens them again.");
+                    ui.strong(labels(&self.restarts));
+                    ui.label("Your windows and tabs come back. Private windows, downloads that are still running and text you have not sent do not.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            ui.close();
+                        }
+                        if ui.button("Restart now").clicked() {
+                            self.restart_apps();
+                            ui.close();
+                        }
+                    });
+                }
                 Panel::Restore | Panel::Undo => {
                     let undo = panel == Panel::Undo;
                     let names = self
@@ -367,6 +405,8 @@ mod tests {
         assert_eq!(app_group(true, &ok), 1);
         assert_eq!(app_group(true, &Value::Null), 2);
         assert_eq!(app_group(false, &ok), 3);
+        let late = json!({"status":"ok","problem":"It put its settings back"});
+        assert_eq!(app_group(true, &late), 0);
     }
     #[test]
     fn preview_matches_monitor() {

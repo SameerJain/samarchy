@@ -192,9 +192,16 @@ pub fn load(dir: &Path) -> Result<Value> {
     ));
     t["displayName"] = json!(title);
     t["section"] = json!("samarchy");
-    let custom = prefs(dir.join("windows.json"))?;
+    let mut custom = prefs(dir.join("windows.json"))?;
+    // Versions before 2.1 kept everything a linked theme came with, code included.
+    let old_import = custom["section"] == "non-omarchy"
+        && prefs(dir.with_file_name("bundled.json"))?[format!("{name}/colors.toml")].is_null();
+    if old_import {
+        custom = json!({"section":"community","source":custom["source"]});
+    }
+    let linked = old_import || custom["managed"] == true;
     // A theme from a GitHub link can't choose an extension to install.
-    if custom["managed"] != true {
+    if !linked {
         let vs = prefs(dir.join("vscode.json"))?;
         t["vscode"] = json!({"extension":vs["extension"],"colorTheme":vs["name"]});
     }
@@ -206,6 +213,7 @@ pub fn load(dir: &Path) -> Result<Value> {
         }
     }
     t["name"] = json!(name);
+    t["linked"] = json!(linked);
     // Old installs stamped "omarchy"/"non-omarchy"; fold those into the new names.
     t["section"] = json!(match t["section"].as_str() {
         Some("community") | Some("non-omarchy") => "community",
@@ -356,6 +364,37 @@ fn bundled() {
         all.iter().find(|t| t["name"] == "nord").unwrap()["background"],
         "#2e3440"
     );
+}
+
+#[test]
+fn old_imports_only_bring_colors() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let dir = tmp.path().join("old");
+    let colors = root.join("themes/nord/colors.toml");
+    write(dir.join("colors.toml"), fs::read(colors)?)?;
+    write(dir.join("vscode.json"), r#"{"extension":"a.b","name":"B"}"#)?;
+    write(
+        dir.join("windows.json"),
+        r##"{"section":"non-omarchy","source":"x","selectionBackground":"#123456"}"##,
+    )?;
+    let t = load(&dir)?;
+    assert_eq!(t["linked"], true);
+    assert_eq!(t["vscode"]["extension"], "samarchy-local.palette-themes");
+    assert_ne!(t["selectionBackground"], "#123456");
+    assert_eq!(
+        (&t["section"], &t["source"]),
+        (&json!("community"), &json!("x"))
+    );
+    // Themes that came with those versions have the same mark, but are in the list.
+    write(
+        tmp.path().join("bundled.json"),
+        r#"{"old/colors.toml":"1"}"#,
+    )?;
+    let t = load(&dir)?;
+    assert_eq!(t["linked"], false);
+    assert_eq!(t["vscode"]["extension"], "a.b");
+    Ok(())
 }
 
 #[test]

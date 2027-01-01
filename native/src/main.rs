@@ -9,6 +9,7 @@ use std::{
 mod palette;
 use palette::{render, themes};
 mod assistants;
+mod check;
 mod clients;
 mod community;
 mod custom;
@@ -19,6 +20,7 @@ mod history;
 mod market;
 mod notepad;
 mod picker;
+mod reopen;
 mod setup;
 mod shell;
 mod splash;
@@ -91,6 +93,7 @@ fn prefs(path: impl AsRef<Path>) -> Result<Value> {
 fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> Result<()> {
     let path = path.as_ref();
     let dir = path.parent().context("Missing parent")?;
+    check::wrote(path, data.as_ref());
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     tmp.write_all(data.as_ref())?;
@@ -273,6 +276,12 @@ fn change(
     if !preinstall {
         history::record(&mut state, theme, keys, wallpaper, reset, &done);
         history::save(&state)?;
+        let what = if reset { "Originals" } else { theme };
+        check::log(&format!(
+            "{what}: {} apps done. {}",
+            done.len(),
+            errors.join(". ")
+        ));
     }
     check_errors(errors)
 }
@@ -302,6 +311,7 @@ fn context(
     })
 }
 fn run(c: &Context, key: &str) -> Result<()> {
+    check::take();
     let action = match key {
         "windows" | "icons" | "console" | "office" => desktop::run,
         "discord" | "obsidian" | "qbittorrent" | "flow" | "powertoys" | "obs" => clients::run,
@@ -370,6 +380,10 @@ fn start() -> Result<()> {
     if has("--picker") || has("--smoke") {
         return picker::open(root, has("--smoke"), card);
     }
+    if has("--check") {
+        check::now()?.iter().for_each(|s| println!("{s}"));
+        return Ok(());
+    }
     if has("--undo") {
         return history::undo(root, None, |s| println!("{s}")).map(|_| ());
     }
@@ -399,11 +413,11 @@ fn start() -> Result<()> {
 fn main() {
     // There is no console to print to, so a crash would leave no trace.
     std::panic::set_hook(Box::new(|crash| {
-        let _ = write(data_dir().join("error.log"), crash.to_string());
+        check::log(&format!("Crash: {crash}"));
     }));
     if let Err(e) = start() {
         eprintln!("{e:#}");
-        let _ = write(data_dir().join("error.log"), format!("{e:#}"));
+        check::log(&format!("Stopped: {e:#}"));
         std::process::exit(1)
     }
 }

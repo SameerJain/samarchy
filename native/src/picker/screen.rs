@@ -534,6 +534,14 @@ impl Picker {
             {
                 self.open_panel(Panel::Undo)
             }
+            if !self.restarts.is_empty()
+                && ui
+                    .add_enabled(!busy, egui::Button::new("Restart apps"))
+                    .on_hover_text(labels(&self.restarts))
+                    .clicked()
+            {
+                self.panel = Some(Panel::Restart)
+            }
             if !self.logs.is_empty() {
                 ui.menu_button("Details", |ui| {
                     egui::ScrollArea::vertical()

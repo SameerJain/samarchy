@@ -90,6 +90,24 @@ fn palette_file(base: &Path, explicit: bool) -> Result<PathBuf> {
     found.context("No colors.toml or alacritty.toml in the selected theme")
 }
 
+/// A tiny file can unpack to a huge picture. An 8K wallpaper is 33 million pixels.
+fn check_image(path: &Path) -> Result<()> {
+    let size = image::ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_dimensions();
+    let fits = match size {
+        Ok((w, h)) => u64::from(w) * u64::from(h) <= 50_000_000,
+        // Damaged ones are left out later, and BMP files are never opened here.
+        Err(e) => !matches!(e, image::ImageError::Limits(_)),
+    };
+    ensure!(
+        fits && path.metadata()?.len() <= 64 * 1024 * 1024,
+        "The picture {} is too large",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    Ok(())
+}
+
 fn stage(dir: &Path, src: &Source) -> Result<PathBuf> {
     let mut entries = fs::read_dir(dir.join("extracted"))?;
     let repo = entries.next().context("Empty archive")??.path();
@@ -106,7 +124,9 @@ fn stage(dir: &Path, src: &Source) -> Result<PathBuf> {
     // neovim.lua is code and vscode.json picks an extension to install, so both stay behind.
     for item in ["light.mode", "preview.png", "chromium.theme", "btop.theme"] {
         if from.join(item).is_file() {
-            if !matches!(item, "light.mode" | "preview.png") {
+            if item == "preview.png" {
+                check_image(&from.join(item))?;
+            } else {
                 ensure!(
                     from.join(item).metadata()?.len() <= 1024 * 1024,
                     "{item} too large"
@@ -124,6 +144,7 @@ fn stage(dir: &Path, src: &Source) -> Result<PathBuf> {
                 .to_string_lossy()
                 .to_ascii_lowercase();
             if path.is_file() && matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp") {
+                check_image(&path)?;
                 fs::create_dir_all(dest.join("backgrounds"))?;
                 fs::rename(
                     &path,
@@ -232,6 +253,27 @@ pub fn remove(root: &Path, name: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn huge_pictures_are_refused() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let file = tmp.path().join("bomb.png");
+        // The start of an empty 11000 x 11000 picture, which would need 460 MB once opened.
+        let mut bomb = b"\x89PNG\r\n\x1a\n".to_vec();
+        bomb.extend([
+            0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0x2a, 0xf8, 0, 0, 0x2a, 0xf8, 1, 0, 0, 0, 0,
+            0xe6, 0x54, 0xa7, 0x27,
+        ]);
+        bomb.extend(*b"\0\0\0\0IDAT\x35\xaf\x06\x1e");
+        fs::write(&file, bomb)?;
+        let error = check_image(&file).unwrap_err().to_string();
+        assert_eq!(error, "The picture bomb.png is too large");
+        image::RgbImage::new(64, 64).save(&file)?;
+        check_image(&file)?;
+        fs::write(&file, "damaged")?;
+        check_image(&file)?;
+        Ok(())
+    }
 
     #[test]
     fn github_paths_are_scoped_to_one_repo() -> Result<()> {

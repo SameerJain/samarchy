@@ -423,8 +423,27 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
         changed(&applied, &again)
     );
 
+    let problems = || -> Vec<String> {
+        run(root, true, &["--check"]);
+        let p = state();
+        let apps = p["health"].as_object().unwrap();
+        apps.keys()
+            .filter(|k| p["health"][*k]["problem"].is_string())
+            .cloned()
+            .collect()
+    };
+    let none: [&str; 0] = [];
     run(root, true, &["-Theme", "nord", "-Wallpaper", "keep"]);
     run(root, true, &["-Theme", "catppuccin-latte"]);
+    assert_eq!(problems(), none);
+    // Zed was open and saved the settings it had in memory.
+    let zed = root.join("AppData/Zed/settings.json");
+    let themed = fs::read(&zed).unwrap();
+    let own = FILES.iter().find(|f| zed.ends_with(f.0)).unwrap().1;
+    fs::write(&zed, own).unwrap();
+    assert_eq!(problems(), ["zed"]);
+    fs::write(&zed, themed).unwrap();
+    assert_eq!(problems(), none);
     let p = state();
     assert_eq!(p["history"].as_array().unwrap().len(), 2);
     assert_eq!(p["health"]["flow"]["status"], "ok");
@@ -438,8 +457,10 @@ fn apply_is_idempotent_and_undo_and_restore_give_back_the_originals() {
     assert_eq!(p["theme"], "nord");
     assert_eq!(p["undo"], json!(null));
     assert!(nord.is_match(&read(&icls)));
+    assert_eq!(problems(), none);
 
     run(root, true, &["-Restore"]);
+    assert_eq!(problems(), none);
     assert!(!root.join(icls).exists());
     let after = snapshot(root);
     let lost: Vec<_> = original

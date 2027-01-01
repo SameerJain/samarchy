@@ -124,6 +124,7 @@ fn setting(c: &Context, path: &Path, key: &str, ours: &str) -> Result<()> {
         let (current, out) = edit_setting(&raw, key, Some(ours))?;
         // A file that already has our value isn't the user's original.
         if current.as_deref() == Some(ours) {
+            crate::check::kept(path);
             return Ok(());
         }
         backup(path)?;
@@ -724,7 +725,7 @@ fn nvim(c: &Context) -> Result<()> {
         );
         let spec = themes.join(name).join("neovim.lua");
         // A plugin file is code, so one from a GitHub link never runs.
-        if plugins.is_dir() && spec.is_file() && c.t["managed"] != true {
+        if plugins.is_dir() && spec.is_file() && c.t["linked"] != true {
             plugin = Some(format!(
                 "-- created by Samarchy for Windows\n{}",
                 read(spec)?
@@ -1323,7 +1324,7 @@ mod tests {
             );
         }
         assert!(!home.join("colors/samarchy.vim").exists());
-        c.t["managed"] = json!(true);
+        c.t["linked"] = json!(true);
         run(&c, "nvim")?;
         assert!(!spec.exists(), "a theme from a link ran its plugin");
         Ok(())

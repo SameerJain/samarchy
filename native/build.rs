@@ -1,4 +1,6 @@
 fn main() {
+    // Windows loads the DLLs the app is linked to from System32, never from the folder Setup is in.
+    println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     winresource::WindowsResource::new()
         .set_icon("../app/app.ico")
         // Shown by Windows and antivirus when they ask about the app.

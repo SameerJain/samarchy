@@ -97,7 +97,11 @@ pub fn result(
     };
     let line = format!("{key}: {status} - {message}");
     progress(&line);
-    p["health"][key] = json!({"status":status,"message":message});
+    let files = check::merge(&p["health"][key]["files"], check::take());
+    p["health"][key] = json!({"status":status,"message":message,"files":files});
+    // Starts the timed looks over.
+    p["changed"] = json!(chrono::Utc::now().timestamp());
+    p["looks"] = json!(0);
     if status == "ok" { Ok(()) } else { Err(line) }
 }
 
@@ -170,6 +174,7 @@ pub fn undo(root: &Path, expected: Option<Value>, progress: impl Fn(&str)) -> Re
         )
     })?;
     save(&p)?;
+    check::log(&format!("Undid the last change. {}", errors.join(". ")));
     check_errors(errors)?;
     Ok("Undid last change".into())
 }

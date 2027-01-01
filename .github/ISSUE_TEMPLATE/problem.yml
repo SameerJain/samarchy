@@ -1,0 +1,26 @@
+name: Report a problem
+description: Click Report a problem in Samarchy, under App status or in the tray menu. It fills most of this in for you.
+title: "Problem: "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: Say which app it was and what you saw. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Samarchy version
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Samarchy fills this in with your theme, which apps worked and its log. Your user name, PC name and folder names are taken out. Read it before you submit, because everyone can see it. If it is cut off, click Report a problem in App status. That also copies the full version, so you can paste it here.
+      render: text

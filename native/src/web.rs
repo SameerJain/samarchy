@@ -643,15 +643,33 @@ fn spotify(c: &Context) -> Result<()> {
 }
 
 fn running(path: &Path) -> Result<bool> {
-    processes(path, false)
+    Ok(!processes(path, false)?.is_empty())
 }
 
-fn processes(path: &Path, stop: bool) -> Result<bool> {
+/// An open program.
+pub struct Running {
+    pub id: u32,
+    pub exe: PathBuf,
+    pub started: FILETIME,
+    parent: u32,
+}
+
+/// Browsers run as many processes. These are the ones that opened the others.
+pub fn main_processes(path: &Path) -> Result<Vec<Running>> {
+    let all = processes(path, false)?;
+    let ids: Vec<_> = all.iter().map(|p| p.id).collect();
+    Ok(all
+        .into_iter()
+        .filter(|p| !ids.contains(&p.parent))
+        .collect())
+}
+
+fn processes(path: &Path, stop: bool) -> Result<Vec<Running>> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     let name = path.file_name().unwrap().to_string_lossy();
     // Windows reports backslashes only; a joined "Rainmeter/Rainmeter.exe" would never match.
     let wanted = path.to_string_lossy().replace('/', r"\");
-    let mut found = false;
+    let mut found = vec![];
     unsafe {
         let raw = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if raw == INVALID_HANDLE_VALUE {
@@ -690,15 +708,20 @@ fn processes(path: &Path, stop: bool) -> Result<bool> {
                                     s.to_string_lossy().eq_ignore_ascii_case(&name)
                                 })
                         {
-                            if !stop {
-                                return Ok(true);
-                            }
+                            let [mut started, mut a, mut b, mut c] = [FILETIME::default(); 4];
+                            GetProcessTimes(handle, &mut started, &mut a, &mut b, &mut c);
                             ensure!(
-                                TerminateProcess(process.as_raw_handle(), 0) != 0
-                                    && WaitForSingleObject(handle, 3000) == WAIT_OBJECT_0,
+                                !stop
+                                    || TerminateProcess(process.as_raw_handle(), 0) != 0
+                                        && WaitForSingleObject(handle, 3000) == WAIT_OBJECT_0,
                                 "Could not stop {name}"
                             );
-                            found = true;
+                            found.push(Running {
+                                id: entry.th32ProcessID,
+                                exe: actual.to_owned(),
+                                started,
+                                parent: entry.th32ParentProcessID,
+                            });
                         }
                     }
                 }
@@ -762,23 +785,13 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
         browser_color(c)?
     };
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let pf = program_files();
-    let x86 = env::var_os("ProgramFiles(x86)")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| pf.clone());
     for (app, path, rel) in BROWSERS {
         if key != "browsers" && key != app {
             continue;
         }
         // Edge ignores these policies and follows Windows, so only take ours out.
         let clear = c.restore || app == "edge";
-        let dirs: &[&Path] = match app {
-            "edge" => &[&x86, &pf],
-            "chromium" => &[&c.local, &pf],
-            "chrome" => &[&pf, &x86, &c.local],
-            _ => &[&pf, &c.local],
-        };
-        let exe = dirs.iter().map(|d| d.join(rel)).find(|p| p.is_file());
+        let exe = browser_exe(app, rel, &c.local);
         let existing = match hkcu.open_subkey_with_flags(path, KEY_QUERY_VALUE) {
             Ok(k) => Some(k),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -787,19 +800,19 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
         if existing.is_none() && (clear || exe.is_none()) {
             continue;
         }
+        // Up to 3.1.4 Samarchy also set BrowserColorScheme. Chrome lists it as an unknown policy.
         let values = [
-            ("BrowserThemeColor", color.as_str()),
-            ("BrowserColorScheme", "device"),
+            (COLOR, (!clear).then_some(color.as_str())),
+            ("BrowserColorScheme", None),
         ];
-        if existing.is_some_and(|k| {
-            values.iter().all(|(name, v)| {
-                if clear {
-                    k.get_raw_value(name)
-                        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-                } else {
-                    k.get_value::<String, _>(name)
-                        .is_ok_and(|old| old.eq_ignore_ascii_case(v))
-                }
+        let had = |name| existing.as_ref()?.get_value::<String, _>(name).ok();
+        let old = had(COLOR);
+        if existing.as_ref().is_some_and(|k| {
+            values.iter().all(|(name, want)| match want {
+                Some(v) => had(name).is_some_and(|old| old.eq_ignore_ascii_case(v)),
+                None => k
+                    .get_raw_value(name)
+                    .is_err_and(|e| e.kind() == io::ErrorKind::NotFound),
             })
         }) {
             continue;
@@ -818,25 +831,109 @@ fn browsers(c: &Context, key: &str) -> Result<()> {
             other => other?,
         };
         for (name, v) in values {
-            if clear {
-                if let Err(e) = policy.delete_value(name)
-                    && e.kind() != io::ErrorKind::NotFound
-                {
-                    return Err(e.into());
-                }
-            } else {
+            if let Some(v) = v {
                 policy.set_value(name, &v)?;
+            } else if let Err(e) = policy.delete_value(name)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                return Err(e.into());
             }
         }
-        if let Some(exe) = exe
-            && running(&exe)?
-        {
-            command(&exe)
-                .args(["--refresh-platform-policy", "--no-startup-window"])
-                .spawn()?;
+        let open = match exe {
+            Some(exe) if running(&exe)? => Some(exe),
+            _ => None,
+        };
+        let state = browser_state(rel, &c.local);
+        let wrong = open.is_some() && !clear && differs(&old.unwrap_or_default(), &color);
+        crate::check::shows(
+            &state,
+            shown(&state).filter(|now| wrong && now.split(' ').any(|now| differs(now, &color))),
+        );
+        if let Some(exe) = open {
+            repaint(&exe)?;
         }
     }
     Ok(())
+}
+
+const COLOR: &str = "BrowserThemeColor";
+
+pub fn chromium_exe(key: &str) -> Option<PathBuf> {
+    let (app, _, rel) = BROWSERS.iter().find(|b| b.0 == key)?;
+    let local = env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    browser_exe(app, rel, &local.unwrap_or_default())
+}
+
+fn browser_exe(app: &str, rel: &str, local: &Path) -> Option<PathBuf> {
+    let pf = program_files();
+    let x86 = env::var_os("ProgramFiles(x86)")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| pf.clone());
+    let dirs: &[&Path] = match app {
+        "edge" => &[&x86, &pf],
+        "chromium" => &[local, &pf],
+        "chrome" => &[&pf, &x86, local],
+        _ => &[&pf, local],
+    };
+    dirs.iter().map(|d| d.join(rel)).find(|p| p.is_file())
+}
+
+fn repaint(exe: &Path) -> Result<()> {
+    command(exe)
+        .args(["--refresh-platform-policy", "--no-startup-window"])
+        .spawn()?;
+    Ok(())
+}
+
+/// Where a browser keeps the color its open windows have now.
+fn browser_state(rel: &str, local: &Path) -> PathBuf {
+    let folder = rel.split(r"\Application").next().unwrap();
+    local.join(folder).join(r"User Data\Local State")
+}
+
+/// The colors of the profiles in use, or nothing if the browser never saved any.
+fn shown(state: &Path) -> Option<String> {
+    let state: serde_json::Value = serde_json::from_str(&read(state).ok()?).ok()?;
+    let used = state["profile"]["last_active_profiles"].as_array()?;
+    let colors: Vec<_> = used
+        .iter()
+        .filter_map(|name| {
+            state["profile"]["info_cache"][name.as_str()?]["profile_highlight_color"].as_i64()
+        })
+        .map(|color| format!("{:06x}", color & 0xffffff))
+        .collect();
+    (!colors.is_empty()).then(|| colors.join(" "))
+}
+
+/// Browsers turn very light or dark colors into the same one, so only a clear change can be seen.
+fn differs(a: &str, b: &str) -> bool {
+    let rgb = |s: &str| u32::from_str_radix(s.trim_start_matches('#'), 16).map(u32::to_be_bytes);
+    match (rgb(a), rgb(b)) {
+        (Ok(a), Ok(b)) => a.iter().zip(b).any(|(a, b)| a.abs_diff(b) > 32),
+        _ => true,
+    }
+}
+
+/// Whether an open browser still has the color from before the change. Asks it to repaint again.
+pub fn still_shows(key: &str, state: &Path, before: &str, changed: i64) -> bool {
+    // One opened after the change started with the new color.
+    let open = chromium_exe(key).filter(|exe| crate::reopen::open_since(exe, changed));
+    let Some(exe) = open else { return false };
+    if !kept_color(state, before, changed) {
+        return false;
+    }
+    let _ = repaint(&exe);
+    true
+}
+
+/// A file from before the change says nothing about the windows that are open now.
+fn kept_color(state: &Path, before: &str, changed: i64) -> bool {
+    let saved = fs::metadata(state)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    saved.is_some_and(|t| t.as_secs() as i64 > changed)
+        && shown(state).is_some_and(|now| now == before)
 }
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1178,6 +1275,30 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn sees_when_an_open_browser_kept_its_color() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let file = browser_state(BROWSERS[0].2, tmp.path());
+        assert!(file.ends_with(r"Google\Chrome\User Data\Local State"));
+        let save = |color: i64| {
+            let cache = serde_json::json!({"Default":{"profile_highlight_color":color},"Old":{"profile_highlight_color":1}});
+            write(&file, serde_json::json!({"profile":{"last_active_profiles":["Default"],"info_cache":cache}}).to_string())
+        };
+        assert_eq!(shown(&file), None);
+        // Chrome saves it as a signed number with the alpha in front.
+        save(0xff1a1b26u32 as i32 as i64)?;
+        let before = shown(&file).unwrap();
+        assert_eq!(before, "1a1b26");
+        assert!(kept_color(&file, &before, 0));
+        // Not saved since the change, so nothing is known yet.
+        assert!(!kept_color(&file, &before, i64::MAX));
+        save(0xffdfdfdfu32 as i32 as i64)?;
+        assert!(!kept_color(&file, &before, 0));
+        assert!(differs("#1a1b26", "#ffffff") && differs("", "#000000"));
+        assert!(!differs("#000000", "#0D1117"));
+        assert!(!still_shows("terminal", &file, "dfdfdf", 0));
+        Ok(())
+    }
     #[test]
     fn browser_rgb_override_rejects_invalid_channels() -> Result<()> {
         let tmp = tempfile::tempdir()?;

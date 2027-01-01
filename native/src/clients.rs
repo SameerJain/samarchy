@@ -68,6 +68,7 @@ fn edit(
         let mut next = before.clone();
         update(&mut next)?;
         if next == before {
+            crate::check::kept(path);
             return Ok(());
         }
         if !c.test && !client.names.is_empty() && !stopped && client.stop()? {

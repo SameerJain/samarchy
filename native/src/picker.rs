@@ -154,6 +154,9 @@ struct Picker {
     preview_due: bool,
     pending: Option<mpsc::Receiver<Result<egui::ColorImage>>>,
     job: Option<thread::JoinHandle<Result<String>>>,
+    looked: Option<mpsc::Receiver<Vec<String>>>,
+    /// Open apps that show the theme once they restart, by key and name.
+    restarts: Vec<(String, String)>,
     progress: Option<mpsc::Receiver<Progress>>,
     update: Arc<OnceLock<updates::Release>>,
     update_part: Option<f32>,
@@ -247,7 +250,9 @@ impl Picker {
         let reopen: Vec<_> = self
             .defs
             .iter()
-            .filter(|(d, found, on)| *on && *found && d["restart"] == true)
+            .filter(|(d, found, on)| {
+                *on && *found && d["restart"] == true && !reopen::can(d["key"].as_str().unwrap())
+            })
             .map(|(d, _, _)| d["label"].as_str().unwrap().to_owned())
             .collect();
         let root = self.root.clone();
@@ -275,6 +280,8 @@ impl Picker {
         };
         let expected = undo.then(|| self.state["undo"].clone());
         self.logs.clear();
+        let (looked, rx) = mpsc::channel();
+        self.looked = Some(rx);
         self.job = Some(thread::spawn(move || {
             let report = |s: &str| {
                 let _ = tx.send(Progress::App(s.to_owned()));
@@ -282,7 +289,7 @@ impl Picker {
             if undo {
                 return history::undo(&root, expected, report);
             }
-            change(
+            let changed = change(
                 &root,
                 &name,
                 Some(&keys),
@@ -290,17 +297,43 @@ impl Picker {
                 restore,
                 false,
                 report,
-            )?;
-            let done = if restore {
+            );
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(6));
+                let _ = looked.send(check::timed());
+            });
+            changed?;
+            let mut done = if restore {
                 "Restore finished".into()
             } else {
                 format!("Applied {name}")
             };
-            Ok(if reopen.is_empty() {
-                done
-            } else {
-                format!("{done}. Reopen {} to finish", reopen.join(", "))
-            })
+            let restarts = reopen::waiting(&history::saved()?);
+            if !restarts.is_empty() {
+                done += &format!(". Press Restart apps to finish {}", labels(&restarts));
+            }
+            if !reopen.is_empty() {
+                done += &format!(". Reopen {} to finish", reopen.join(", "));
+            }
+            Ok(done)
+        }));
+    }
+    fn restart_apps(&mut self) {
+        let apps = std::mem::take(&mut self.restarts);
+        self.status = format!("Restarting {}…", labels(&apps));
+        self.logs.clear();
+        self.job = Some(thread::spawn(move || {
+            let mut failed = vec![];
+            for (key, label) in &apps {
+                if let Err(e) = reopen::restart(key, label) {
+                    check::log(&format!("{e:#}"));
+                    failed.push(e.to_string());
+                }
+            }
+            // Clears what the double-check said about them.
+            let _ = check::now();
+            ensure!(failed.is_empty(), "{}", failed.join(" "));
+            Ok(format!("Restarted {}", labels(&apps)))
         }));
     }
     fn save_daily(&self) -> Result<String> {
@@ -424,9 +457,26 @@ impl Picker {
                         .into()
                 }
             };
+            self.restarts = reopen::waiting(&self.state);
         }
         if self.job.is_none() {
             self.reload = false;
+        }
+        if let Some(rx) = &self.looked {
+            match rx.try_recv() {
+                Ok(problems) => {
+                    self.looked = None;
+                    if let Some(problem) = problems.into_iter().next() {
+                        self.status = problem;
+                    } else if self.status.starts_with("Applied") {
+                        self.status.push_str(". Double-checked");
+                    }
+                    self.state = history::saved().unwrap_or(self.state.take());
+                    self.restarts = reopen::waiting(&self.state);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.looked = None,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
         }
     }
 }
@@ -500,8 +550,14 @@ impl eframe::App for Picker {
             ui.ctx().request_repaint_after(Duration::from_millis(8))
         } else if self.job.is_some() || self.smoke {
             ui.ctx().request_repaint_after(Duration::from_millis(50))
+        } else if self.looked.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_secs(1))
         }
     }
+}
+fn labels(apps: &[(String, String)]) -> String {
+    let labels: Vec<_> = apps.iter().map(|app| app.1.as_str()).collect();
+    labels.join(", ")
 }
 pub fn frame() -> egui::Frame {
     egui::Frame::new()
@@ -679,6 +735,7 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         })
         .collect();
     let mut app = Picker {
+        restarts: if smoke { vec![] } else { reopen::waiting(&p) },
         state: p,
         favorites: prefs(data_dir().join("favorites.json"))?,
         stars: false,
@@ -723,6 +780,7 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         preview_due: false,
         pending: None,
         job: None,
+        looked: None,
         progress: None,
         update: Arc::default(),
         update_part: None,
@@ -738,6 +796,13 @@ fn load(root: PathBuf, smoke: bool, splash: Option<splash::Splash>) -> Result<Pi
         let list = read(env::var("SAMARCHY_LIST")?)?;
         app.market = browse::Market::Ready(Ok(crate::market::parse(&list, &app.list)?));
         app.panel = Some(Panel::Browse);
+    }
+    if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("restart") {
+        app.restarts = [("chrome", "Chrome"), ("zen", "Zen Browser")]
+            .map(|(key, label)| (key.into(), label.into()))
+            .into();
+        app.status = "Applied Nord. Press Restart apps to finish Chrome, Zen Browser".into();
+        app.panel = env::var_os("SAMARCHY_ASK").map(|_| Panel::Restart);
     }
     if smoke && env::var("SAMARCHY_PANEL").as_deref() == Ok("mine") {
         app.section = "mine";

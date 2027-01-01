@@ -46,7 +46,7 @@ services, no background patcher) that does three things:
 
 The goal is boring reliability: preview a theme, click **Apply theme**, and
 your desktop changes coherently. If something looks wrong, App status names
-the app that failed and what to do about it.
+the app that failed and what to do about it, and you can report it from there.
 
 ## How it works
 
@@ -60,6 +60,10 @@ the app that failed and what to do about it.
   collection.
 - **Apply** — writes only the files for the apps you ticked. Apps that were
   skipped because they aren't installed are listed, not silently ignored.
+- **Double-check** — looks again a few seconds, 3 minutes and 15 minutes after
+  a change. If an app lost the theme's settings or an open browser kept the
+  old color, Samarchy names it and says what to do. **Restart apps** closes
+  open browsers and opens them again with their windows and tabs.
 - **Update** — checks GitHub releases, verifies the SHA-256 checksum, and
   installs over your current copy while preserving themes you edited.
 
@@ -107,6 +111,7 @@ Cursor, Chrome, Firefox, Obsidian and Spotify. AI coding tools are covered too:
 Claude Code, OpenCode, T3 Code, Codex CLI, Gemini CLI, Qwen Code, Crush, Pi,
 Hermes Agent and Aider. Some apps need a restart.
 Chrome may show “Managed by your organization” while its color policy is active.
+An open Chrome can take a few minutes to change color. If it doesn't, close all its windows and open it again.
 An app you install later is ticked the next time you open Samarchy.
 File Explorer and context menus keep their native styling.
 
@@ -118,6 +123,16 @@ File Explorer and context menus keep their native styling.
 - To update right away, click **Update found**. Both ways check the SHA-256 before installing. From 3.0.2 or older, open Samarchy again yourself afterwards. Back up edited themes before upgrading from 2.0.
 - **Undo last change** reverts the apps that changed successfully. If it fails, retry before applying another theme.
 - **Restore originals** returns to your pre-Samarchy settings. Keep the `factory` folder and `.bak-samarchy` files.
+
+## Report a problem
+
+Open **App status** and click **Report a problem**, or use the tray menu. A form opens on GitHub with your
+Samarchy and Windows versions, your theme, the apps that worked or failed and a short log. Your user name,
+PC name and folder names are taken out, and nothing is posted until you have read it and submitted it. Samarchy never opens the
+form by itself. You need a GitHub account to submit it. The button in App status also copies all the details, so
+you can paste them somewhere else.
+
+The log is `%LOCALAPPDATA%\Samarchy\log.txt`. It keeps the last 200 lines and stays on your PC.
 
 ### Upgrading from Omarchy Theme System 2.x
 
