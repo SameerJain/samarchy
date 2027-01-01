@@ -366,7 +366,7 @@ pub fn install_release(root: &Path, stage: &Path, report: impl Fn(f32)) -> Resul
         moves.push((exe.clone(), previous));
     }
     moves.push((stage.join(EXE), exe));
-    // The final rename replaces VERSION atomically. Nothing fallible follows it.
+    // The final rename replaces VERSION atomically. Nothing that can fail the update follows it.
     moves.push((stage.join("VERSION"), root.join("VERSION")));
     for (i, (from, to)) in moves.iter().enumerate() {
         if let Err(error) = rename(from, to) {
@@ -388,6 +388,21 @@ pub fn install_release(root: &Path, stage: &Path, report: impl Fn(f32)) -> Resul
                     to.display()
                 )
             });
+        }
+    }
+    // The version just replaced is enough to go back to. Older ones only take up space.
+    let saved = previous(root);
+    if saved.is_file() {
+        for entry in fs::read_dir(root.join("dist"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            let name = entry.file_name();
+            if path != saved && name.to_string_lossy().starts_with("Samarchy.previous-") {
+                let _ = fs::remove_file(path);
+            }
         }
     }
     Ok(())
@@ -502,6 +517,8 @@ mod tests {
 
         // A same-version reinstall already saved a previous executable.
         write(previous(&root), "older")?;
+        let ancient = root.join("dist/Samarchy.previous-3.0.1");
+        write(&ancient, "ancient")?;
         let lock = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)
@@ -515,6 +532,7 @@ mod tests {
             assert_eq!(read(root.join(path))?, "old");
         }
         assert_eq!(read(previous(&root))?, "older");
+        assert!(ancient.is_file());
         assert_eq!(read(root.join("VERSION"))?, "v2.1.0");
         assert_eq!(prefs(root.join(MANIFEST))?, old);
         assert!(!root.join("themes/fresh").exists());
@@ -530,6 +548,7 @@ mod tests {
             assert_eq!(read(root.join(path))?, "new");
         }
         assert_eq!(read(previous(&root))?, "old");
+        assert!(!ancient.exists());
         assert_eq!(read(root.join("VERSION"))?, "v2.2.0");
         assert_eq!(prefs(root.join(MANIFEST))?, new);
         assert_eq!(read(root.join("themes/fresh/colors.toml"))?, "new");

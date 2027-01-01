@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.1
+
+- **Updates are tested before they are published.** The newest release, 3.0.3 and 2.1.4 each have to update to the new version first. Then the new version has to update itself, with the **Update** button and automatically. A damaged download has to be refused.
+- **Restart apps** was tested on Chrome: both open tabs came back. Every new version is checked for this now.
+- Samarchy keeps only the version you had before, in case you need to go back. Older copies stayed in its folder, about 15 to 20 MB each.
+- **Security:** nobody can change the files of a release after it is published, starting with this one. The part of the build that runs other people's code can no longer publish anything.
+
 ## 3.2.0
 
 - **Samarchy double-checks every theme change.** It looks again after a few seconds, 3 minutes and 15 minutes. If an app lost the theme's settings, or an open browser still shows the old color, it tells you which one and what to do.

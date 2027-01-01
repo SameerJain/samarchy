@@ -168,4 +168,80 @@ mod tests {
         ensure!(after.len() == 1 && after[0].id != before[0].id);
         Ok(())
     }
+
+    /// Chrome with two tabs on a local page. Both have to load again after the restart.
+    /// Only for GitHub's machines, because it uses the real Chrome profile.
+    #[test]
+    #[ignore]
+    fn chrome_brings_its_tabs_back() -> Result<()> {
+        use std::{
+            io::{BufRead, BufReader},
+            net::TcpListener,
+            sync::mpsc,
+            time::{Duration, Instant},
+        };
+        ensure!(
+            env::var_os("GITHUB_ACTIONS").is_some(),
+            "Only runs on GitHub"
+        );
+        let exe = program("chrome").context("No Chrome")?;
+        // Without this file Chrome acts like a new install and shows its welcome page instead.
+        let local = PathBuf::from(env::var("LOCALAPPDATA")?);
+        write(local.join(r"Google\Chrome\User Data\First Run"), "")?;
+        let server = TcpListener::bind("127.0.0.1:0")?;
+        let site = format!("http://{}", server.local_addr()?);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for mut stream in server.incoming().flatten() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let mut line = String::new();
+                    let _ = BufReader::new(&stream).read_line(&mut line);
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\n\
+                          Content-Length: 2\r\nConnection: close\r\n\r\nhi",
+                    );
+                    let _ = tx.send(line);
+                });
+            }
+        });
+        let both_load = || {
+            let (start, mut left) = (Instant::now(), vec!["GET /one ", "GET /two "]);
+            while !left.is_empty() && start.elapsed() < Duration::from_secs(60) {
+                if let Ok(line) = rx.recv_timeout(Duration::from_secs(1)) {
+                    left.retain(|page| !line.starts_with(page));
+                }
+            }
+            left.is_empty()
+        };
+        Command::new(&exe)
+            .args(["--no-first-run", "--no-default-browser-check"])
+            .args([format!("{site}/one"), format!("{site}/two")])
+            .spawn()?;
+        ensure!(both_load(), "Chrome did not open");
+        // Chrome saves its open tabs every few seconds.
+        std::thread::sleep(Duration::from_secs(10));
+        while rx.try_recv().is_ok() {}
+        // Chrome's short-lived helpers can outlive the process that started them for a moment.
+        let mut before = web::main_processes(&exe)?;
+        for _ in 0..30 {
+            if before.len() == 1 {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+            before = web::main_processes(&exe)?;
+        }
+        restart("chrome", "Chrome")?;
+        let back = both_load();
+        let after = web::main_processes(&exe)?;
+        for p in &after {
+            let id = p.id.to_string();
+            Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &id])
+                .output()?;
+        }
+        ensure!(after.len() == 1 && after[0].id != before[0].id);
+        ensure!(back, "The tabs did not come back");
+        Ok(())
+    }
 }
